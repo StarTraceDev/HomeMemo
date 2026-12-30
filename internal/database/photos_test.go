@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -57,7 +58,7 @@ func TestPhotoRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(jpeg.Encode(f, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil), f.Close()); err != nil {
+	if err := errors.Join(jpeg.Encode(f, image.NewRGBA(image.Rect(0, 0, 800, 1600)), nil), f.Close()); err != nil {
 		t.Fatal(err)
 	}
 	save := func() error {
@@ -92,5 +93,17 @@ func TestPhotoRollback(t *testing.T) {
 	}
 	if scalar(t, db.sql, "SELECT count(*) FROM blob") != "1" || scalar(t, db.sql, "SELECT count(*) FROM asset") != "2" {
 		t.Fatal("lost records")
+	}
+	asset := scalar(t, db.sql, "SELECT id FROM asset LIMIT 1")
+	preview, err := db.PhotoPreview(ctx, owner, asset, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(preview))
+	if err != nil || cfg.Width != 640 || cfg.Height != 1280 {
+		t.Fatal("portrait preview")
+	}
+	if b, err := db.PhotoPreview(ctx, "another-owner", asset, true); err == nil || len(b) != 0 {
+		t.Fatal("cached preview leaked")
 	}
 }

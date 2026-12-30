@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -48,7 +50,7 @@ func TestPhotoImport(t *testing.T) {
 	}
 	stop := open()
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 8, 9))); err != nil {
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 640, 480))); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(root, "夏日 合照.png")
@@ -86,6 +88,49 @@ func TestPhotoImport(t *testing.T) {
 		t.Fatal("deduplication")
 	}
 	original := filepath.Join(folder, "originals", fmt.Sprintf("%x", sha256.Sum256(buf.Bytes())))
+	if r := a.PhotoPreview("", first.Photo.ID, false); r.Code != "locked" || r.Image != "" {
+		t.Fatal("anonymous preview")
+	}
+	if r := a.PhotoPreview(token, "../"+first.Photo.ID, false); r.Code == "ok" || r.Image != "" {
+		t.Fatal("invalid ID")
+	}
+	check := func(id string, large bool, w int) string {
+		r := a.PhotoPreview(token, id, large)
+		b, err := base64.StdEncoding.DecodeString(r.Image)
+		if r.Code != "ok" || err != nil {
+			t.Fatal(r.Code)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(b))
+		if err != nil || img.Bounds().Dx() != w || img.Bounds().Dy() != w*3/4 {
+			t.Fatal("preview size")
+		}
+		return r.Image
+	}
+	thumb := check(first.Photo.ID, false, 192)
+	cache := filepath.Join(folder, "renditions")
+	files, err := os.ReadDir(cache)
+	if err != nil || len(files) != 1 {
+		t.Fatal("expected one thumbnail")
+	}
+	file := filepath.Join(cache, files[0].Name())
+	before, _ := os.Stat(file)
+	if check(second.Photo.ID, false, 192) != thumb {
+		t.Fatal("duplicate thumbnail")
+	}
+	after, _ := os.Stat(file)
+	if !os.SameFile(before, after) {
+		t.Fatal("republished thumbnail")
+	}
+	write(file, []byte("broken"))
+	if check(first.Photo.ID, false, 192) != thumb {
+		t.Fatal("cache repair")
+	}
+	write(original, []byte("broken"))
+	if r := a.PhotoPreview(token, first.Photo.ID, true); r.Code == "ok" || r.Image != "" {
+		t.Fatal("damaged original")
+	}
+	write(original, buf.Bytes())
+	check(first.Photo.ID, true, 640)
 	for _, file := range []string{src, path, original} {
 		b, err := os.ReadFile(file)
 		if err != nil || !bytes.Equal(b, buf.Bytes()) {
@@ -95,6 +140,9 @@ func TestPhotoImport(t *testing.T) {
 	a.pickPhoto = func() (string, error) { a.Lock(); return path, nil }
 	if a.ImportPhoto(token).Code != "locked" || a.Photos(token).Code != "locked" {
 		t.Fatal("expired picker session")
+	}
+	if r := a.PhotoPreview(token, first.Photo.ID, false); r.Code != "locked" || r.Image != "" {
+		t.Fatal("locked cached preview")
 	}
 	stop()
 	stop = open()

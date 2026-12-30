@@ -37,3 +37,19 @@ func (s *Service) Photos(ctx context.Context, token string) ([]photo.Record, err
 	}
 	return s.db.Photos(ctx, s.accountID)
 }
+
+// PhotoPreview 在解码前后检查会话，允许用户在生成预览期间锁定档案。
+func (s *Service) PhotoPreview(ctx context.Context, token, id string, large bool) ([]byte, error) {
+	s.mu.Lock()
+	_, err := s.authorizedArchive(ctx, token)
+	owner := s.accountID
+	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	data, err := s.db.PhotoPreview(ctx, owner, id, large)
+	if _, check := s.Archive(ctx, token); check != nil {
+		return nil, check
+	}
+	return data, err
+}

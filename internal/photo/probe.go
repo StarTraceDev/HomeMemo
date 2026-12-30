@@ -10,16 +10,20 @@ import (
 	_ "image/png"
 	"os"
 	"os/exec"
+	"runtime/debug"
 	"time"
 )
 
 const probeFlag = "--homememo-photo-probe"
 
 // ProbeMode 识别仅从标准输入读取图片的子进程。
-func ProbeMode() bool { return len(os.Args) == 2 && os.Args[1] == probeFlag }
+func ProbeMode() bool {
+	return (len(os.Args) == 2 || len(os.Args) == 3 && limit(os.Args[2]) > 0) && os.Args[1] == probeFlag
+}
 
-// Probe 在独立进程中先限制像素数，再完整解码，输出仅含格式与尺寸。
+// Probe 在独立进程中先限制像素数，再完整解码，按调用模式输出尺寸或派生 JPEG。
 func Probe() int {
+	debug.SetMemoryLimit(512 << 20)
 	cfg, format, err := image.DecodeConfig(os.Stdin)
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Height > 50000000/cfg.Width {
 		return 1
@@ -30,6 +34,9 @@ func Probe() int {
 	img, kind, err := image.Decode(os.Stdin)
 	if err != nil || kind != format || img.Bounds().Dx() != cfg.Width || img.Bounds().Dy() != cfg.Height {
 		return 1
+	}
+	if len(os.Args) == 3 {
+		return render(img, limit(os.Args[2]))
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(dimensions{format, cfg.Width, cfg.Height}); err != nil {
 		return 2

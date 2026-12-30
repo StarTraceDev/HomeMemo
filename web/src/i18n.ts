@@ -1,4 +1,8 @@
 const chinese = {
+  previewPhoto: '预览',
+  previewFailed: '预览失败，可单独重试。',
+  previewLoading: '正在加载预览…',
+  closePreview: '关闭',
   photos: '照片档案',
   importPhoto: '导入单张照片',
   choosePhoto: '选择照片',
@@ -118,6 +122,10 @@ type Key = keyof typeof chinese
 type Language = 'zh-Hans' | 'en'
 
 const english = {
+  previewPhoto: 'Preview',
+  previewFailed: 'Preview failed. Retry this photo.',
+  previewLoading: 'Loading preview…',
+  closePreview: 'Close',
   photos: 'Photos',
   importPhoto: 'Import a photo',
   choosePhoto: 'Choose photo',

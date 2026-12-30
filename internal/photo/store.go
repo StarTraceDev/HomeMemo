@@ -57,28 +57,46 @@ func (r cancellable) Read(b []byte) (int, error) {
 }
 
 func (s *Staged) verify(ctx context.Context, name string) error {
-	info, err := s.root.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != s.Size {
-		return ErrDamaged
-	}
-	f, err := s.root.Open(name)
+	f, err := s.openVerified(ctx, name)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	return f.Close()
+}
+
+// 校验后复用同一只读句柄，避免再次按路径打开被替换的文件。
+func (s *Staged) openVerified(ctx context.Context, name string) (*os.File, error) {
+	info, err := s.root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != s.Size {
+		return nil, ErrDamaged
+	}
+	f, err := s.root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			f.Close()
+		}
+	}()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return ErrDamaged
+		return nil, ErrDamaged
 	}
 	h := sha256.New()
 	n, err := io.Copy(h, cancellable{ctx, io.LimitReader(f, s.Size+1)})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if n != s.Size || fmt.Sprintf("%x", h.Sum(nil)) != s.Digest {
-		return ErrDamaged
+		return nil, ErrDamaged
 	}
-	return nil
+	if _, err := f.Seek(0, 0); err != nil {
+		return nil, err
+	}
+	ok = true
+	return f, nil
 }
 
 // Prepare 从原生选择器返回的普通文件只读复制，校验落盘字节，再交给解码子进程。
@@ -159,10 +177,7 @@ func Prepare(ctx context.Context, folder, path string) (*Staged, error) {
 	}
 	f = nil
 	s.Digest = fmt.Sprintf("%x", h.Sum(nil))
-	if err := s.verify(ctx, s.temp); err != nil {
-		return nil, err
-	}
-	input, err := root.Open(s.temp)
+	input, err := s.openVerified(ctx, s.temp)
 	if err != nil {
 		return nil, err
 	}

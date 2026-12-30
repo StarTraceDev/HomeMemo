@@ -82,3 +82,18 @@ func StorageFull(err error) bool {
 	var e sqlite3.Error
 	return photo.NoSpace(err) || (errors.As(err, &e) && e.Code == sqlite3.ErrFull)
 }
+
+// PhotoPreview 根据账号和媒体编号共同查找原件，不接受调用方指定的文件路径。
+func (d *DB) PhotoPreview(ctx context.Context, owner, id string, large bool) ([]byte, error) {
+	var digest string
+	var size int64
+	err := d.sql.QueryRowContext(ctx, `SELECT b.digest,b.size FROM asset a JOIN blob b ON b.digest=a.digest WHERE a.owner_id=? AND a.id=?`, owner, id).Scan(&digest, &size)
+	if err != nil {
+		return nil, err
+	}
+	folder, err := d.writer.Folder()
+	if err != nil {
+		return nil, err
+	}
+	return photo.Preview(ctx, folder.Path, digest, size, large)
+}

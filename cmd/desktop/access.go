@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ type Access struct {
 
 // Reply 仅在成功时携带对应操作的数据，失败只返回语言无关的代码。
 type Reply struct {
+	Image         string                 `json:"image,omitempty"`
 	Photo         *photo.Record          `json:"photo,omitempty"`
 	Photos        *[]photo.Record        `json:"photos,omitempty"`
 	Relationships *[]person.Relationship `json:"relationships,omitempty"`
@@ -245,5 +247,16 @@ func (a *Access) Photos(token string) Reply {
 			return failure(err)
 		}
 		return Reply{Code: "ok", Photos: &list}
+	})
+}
+
+// PhotoPreview 返回经授权的缩略图或适屏图片，不传递原件和磁盘路径。
+func (a *Access) PhotoPreview(token, id string, large bool) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		b, err := s.PhotoPreview(ctx, token, id, large)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Image: base64.StdEncoding.EncodeToString(b)}
 	})
 }
