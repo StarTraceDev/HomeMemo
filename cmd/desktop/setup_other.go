@@ -20,7 +20,7 @@ func runDesktop(app *options.App) error {
 	// 系统选择器需要已初始化的原生窗口。在取得独占权之前保持窗口隐藏。
 	app.StartHidden = true
 	access := &Access{}
-	app.Bind = []interface{}{access}
+	bindDesktop(app, access)
 	var once sync.Once
 	var db *database.DB
 	app.OnDomReady = func(ctx context.Context) {

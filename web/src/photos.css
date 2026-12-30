@@ -1,0 +1,22 @@
+.directory-tools, .photo-picker, .photos li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.photo-picker, .photos li { justify-content: space-between; }
+.photo-picker {
+  background: var(--hill);
+  border-radius: 14px;
+  padding: clamp(18px, 3vw, 32px);
+  margin-bottom: 18px;
+}
+.photo-picker p { margin-top: 8px; }
+.photos h3 { margin: 30px 0 14px; }
+.photos ul { list-style: none; padding: 0; }
+.photos li { border-top: 1px solid var(--border); padding: 16px 0; }
+.photos li strong { min-width: 0; }
+@media (max-width: 600px) {
+  .photo-picker .primary { width: 100%; }
+  .directory-tools { gap: 6px; }
+}

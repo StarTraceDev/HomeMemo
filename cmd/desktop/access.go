@@ -9,16 +9,21 @@ import (
 	"github.com/StarTraceDev/HomeMemo/internal/auth"
 	"github.com/StarTraceDev/HomeMemo/internal/database"
 	"github.com/StarTraceDev/HomeMemo/internal/person"
+	"github.com/StarTraceDev/HomeMemo/internal/photo"
 )
 
 // Access 向内嵌页面提供登录和受保护的人物操作。选目录期间保持未连接状态。
 type Access struct {
-	mu      sync.RWMutex
-	service *auth.Service
+	importMu  sync.Mutex
+	pickPhoto func() (string, error)
+	mu        sync.RWMutex
+	service   *auth.Service
 }
 
 // Reply 仅在成功时携带对应操作的数据，失败只返回语言无关的代码。
 type Reply struct {
+	Photo         *photo.Record          `json:"photo,omitempty"`
+	Photos        *[]photo.Record        `json:"photos,omitempty"`
 	Relationships *[]person.Relationship `json:"relationships,omitempty"`
 	Relationship  *person.Relationship   `json:"relationship,omitempty"`
 	Code          string                 `json:"code"`
@@ -54,6 +59,16 @@ func (a *Access) call(fn func(context.Context, *auth.Service) Reply) Reply {
 
 func failure(err error) Reply {
 	switch {
+	case errors.Is(err, photo.ErrCancelled):
+		return Reply{Code: "cancelled"}
+	case errors.Is(err, photo.ErrInvalid):
+		return Reply{Code: "invalidPhoto"}
+	case errors.Is(err, photo.ErrLimit):
+		return Reply{Code: "largePhoto"}
+	case errors.Is(err, photo.ErrDamaged):
+		return Reply{Code: "damagedPhoto"}
+	case database.StorageFull(err):
+		return Reply{Code: "noSpace"}
 	case errors.Is(err, person.ErrSelf):
 		return Reply{Code: "selfLink"}
 	case errors.Is(err, person.ErrReference):
@@ -185,5 +200,50 @@ func (a *Access) SaveRelationship(token string, input person.Relationship) Reply
 			return failure(err)
 		}
 		return Reply{Code: "ok", Relationship: &link}
+	})
+}
+
+// ImportPhoto 仅允许原生窗口选择单张照片，拒绝并发弹出多个选择器。
+func (a *Access) ImportPhoto(token string) Reply {
+	if !a.importMu.TryLock() {
+		return Reply{Code: "importBusy"}
+	}
+	defer a.importMu.Unlock()
+	a.mu.RLock()
+	s, pick := a.service, a.pickPhoto
+	a.mu.RUnlock()
+	if s == nil || pick == nil {
+		return Reply{Code: "unavailable"}
+	}
+	// 选择器不占用连接锁，防止关闭窗口时等待用户操作。
+	if _, err := s.Archive(context.Background(), token); err != nil {
+		return failure(err)
+	}
+	path, err := pick()
+	if err != nil {
+		return failure(err)
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.service != s {
+		return Reply{Code: "locked"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	r, err := s.ImportPhoto(ctx, token, path)
+	if err != nil {
+		return failure(err)
+	}
+	return Reply{Code: "ok", Photo: &r}
+}
+
+// Photos 返回当前会话可见的近期导入记录。
+func (a *Access) Photos(token string) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		list, err := s.Photos(ctx, token)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Photos: &list}
 	})
 }

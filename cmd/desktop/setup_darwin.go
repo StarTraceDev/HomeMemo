@@ -111,7 +111,7 @@ func runDesktop(app *options.App) error {
 		}
 		access := &Access{}
 		access.attach(db)
-		app.Bind = []interface{}{access}
+		bindDesktop(app, access)
 		err = wails.Run(app)
 		access.detach()
 		return errors.Join(err, db.Close())

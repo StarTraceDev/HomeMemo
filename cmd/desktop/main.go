@@ -3,8 +3,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"os"
+
+	"github.com/StarTraceDev/HomeMemo/internal/photo"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/StarTraceDev/HomeMemo/web"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -29,7 +34,23 @@ func run() error {
 	})
 }
 
+func bindDesktop(app *options.App, a *Access) {
+	app.Bind = []interface{}{a}
+	app.OnStartup = func(ctx context.Context) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.pickPhoto = func() (string, error) {
+			return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
+				Title: "选择照片 / Choose a photo", Filters: []runtime.FileFilter{{DisplayName: "JPEG / PNG", Pattern: "*.jpg;*.jpeg;*.png;*.JPG;*.JPEG;*.PNG"}},
+			})
+		}
+	}
+}
+
 func main() {
+	if photo.ProbeMode() {
+		os.Exit(photo.Probe())
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
