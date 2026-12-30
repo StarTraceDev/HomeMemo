@@ -1,0 +1,26 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+dist/
+coverage/
+
+# 资料、家庭档案和凭据不进入代码仓库。
+records/
+docs/
+*.md
+*.pdf
+*.rtf
+*.docx
+data/
+private/
+originals/
+uploads/
+backups/
+exports/
+*.db*
+*.sqlite*
+.env*
+*.key
+*.pem

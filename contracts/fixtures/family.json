@@ -1,0 +1,134 @@
+{
+  "synthetic": true,
+  "people": [
+    {
+      "id": "966976ea-6d3f-4e41-b947-2eac8c304d10",
+      "name": "叶青川",
+      "parentIds": []
+    },
+    {
+      "id": "e48e6c50-6149-4f3f-b987-3f34e9e5a253",
+      "name": "苏望月",
+      "parentIds": []
+    },
+    {
+      "id": "cf1c7940-ca8c-4e9c-ae10-bf69ca575dfa",
+      "name": "江云山",
+      "parentIds": []
+    },
+    {
+      "id": "de6e5398-42b5-473d-a2b8-77cd98ab4a92",
+      "name": "裴春禾",
+      "parentIds": []
+    },
+    {
+      "id": "8dbcf4ff-157d-4916-983a-3395e27eb779",
+      "name": "叶知夏",
+      "parentIds": [
+        "966976ea-6d3f-4e41-b947-2eac8c304d10",
+        "e48e6c50-6149-4f3f-b987-3f34e9e5a253"
+      ]
+    },
+    {
+      "id": "4aa14684-f514-4686-bd57-b275df3c095a",
+      "name": "叶知秋",
+      "parentIds": [
+        "966976ea-6d3f-4e41-b947-2eac8c304d10",
+        "e48e6c50-6149-4f3f-b987-3f34e9e5a253"
+      ]
+    },
+    {
+      "id": "37e2d6b8-e19f-40ac-afe8-19a039469b4d",
+      "name": "江松年",
+      "parentIds": [
+        "cf1c7940-ca8c-4e9c-ae10-bf69ca575dfa",
+        "de6e5398-42b5-473d-a2b8-77cd98ab4a92"
+      ]
+    },
+    {
+      "id": "4ea8a7c3-8032-4c6e-8596-50410ece2599",
+      "name": "江竹年",
+      "parentIds": [
+        "cf1c7940-ca8c-4e9c-ae10-bf69ca575dfa",
+        "de6e5398-42b5-473d-a2b8-77cd98ab4a92"
+      ]
+    },
+    {
+      "id": "636cb22c-8d83-46b6-87d8-8a67d401abd3",
+      "name": "叶远",
+      "parentIds": [
+        "8dbcf4ff-157d-4916-983a-3395e27eb779"
+      ]
+    },
+    {
+      "id": "7cb80535-a357-4afa-843a-784029860377",
+      "name": "林溪",
+      "parentIds": [
+        "4aa14684-f514-4686-bd57-b275df3c095a"
+      ]
+    },
+    {
+      "id": "7aaa3e20-0cbd-4aef-90e3-53dcff655005",
+      "name": "江澄",
+      "parentIds": [
+        "37e2d6b8-e19f-40ac-afe8-19a039469b4d"
+      ]
+    },
+    {
+      "id": "1281e3f6-e1b7-4857-950a-526cc6cc5824",
+      "name": "林溪",
+      "parentIds": [
+        "4ea8a7c3-8032-4c6e-8596-50410ece2599"
+      ]
+    },
+    {
+      "id": "b55f71da-d39c-4994-aca7-510200b2b3d8",
+      "name": "叶鸣",
+      "parentIds": [
+        "636cb22c-8d83-46b6-87d8-8a67d401abd3"
+      ]
+    },
+    {
+      "id": "fb0dc158-3919-408e-b7ea-b8686638dba2",
+      "name": "江棠",
+      "parentIds": [
+        "7aaa3e20-0cbd-4aef-90e3-53dcff655005"
+      ]
+    },
+    {
+      "id": "4fda06e5-7dd1-40a3-94b5-bbcc0a372d1f",
+      "name": "林芽",
+      "parentIds": [
+        "7cb80535-a357-4afa-843a-784029860377"
+      ]
+    },
+    {
+      "id": "bcce35ab-af32-4371-8d2a-1bac5c561268",
+      "name": "叶星舟",
+      "parentIds": [
+        "b55f71da-d39c-4994-aca7-510200b2b3d8",
+        "fb0dc158-3919-408e-b7ea-b8686638dba2"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "669b8b2f-9747-4039-abaf-6696e4329e38",
+      "personId": "7cb80535-a357-4afa-843a-784029860377",
+      "title": "在老宅厨房学做米糕",
+      "date": {
+        "precision": "circa-year",
+        "year": 1990,
+        "original": "约 1990 年"
+      }
+    },
+    {
+      "id": "a9999e37-0814-4a6a-844a-f7711f70349e",
+      "personId": "1281e3f6-e1b7-4857-950a-526cc6cc5824",
+      "title": "在渡口拍下第一张合照",
+      "date": {
+        "precision": "unknown"
+      }
+    }
+  ]
+}
