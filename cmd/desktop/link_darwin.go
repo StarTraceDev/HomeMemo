@@ -1,0 +1,8 @@
+//go:build production
+
+package main
+
+// 直接用 go build 构建时，补齐 Wails 文件对话框所需的系统框架。
+
+// #cgo LDFLAGS: -framework UniformTypeIdentifiers
+import "C"
