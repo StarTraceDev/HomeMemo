@@ -35,10 +35,15 @@ func run() error {
 }
 
 func bindDesktop(app *options.App, a *Access) {
+	app.AssetServer.Middleware = assetserver.ChainMiddleware(localOnly, a.media)
 	app.Bind = []interface{}{a}
 	app.OnStartup = func(ctx context.Context) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.pickRecording = func() (string, error) {
+			return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
+				Title: "选择录音 / Choose recording", Filters: []runtime.FileFilter{{DisplayName: "WAV / MP3 / M4A", Pattern: "*.wav;*.mp3;*.m4a;*.WAV;*.MP3;*.M4A"}}})
+		}
 		a.pickPhoto = func() (string, error) {
 			return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
 				Title: "选择照片 / Choose a photo", Filters: []runtime.FileFilter{{DisplayName: "JPEG / PNG", Pattern: "*.jpg;*.jpeg;*.png;*.JPG;*.JPEG;*.PNG"}},

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { translate } from './i18n'
 import './people.css'
+import { Recordings, type RecordingAccess } from './Recordings'
 import { Photos, type PhotoAccess } from './Photos'
 import { Relationships, type RelationshipAccess } from './Relationships'
 
@@ -21,7 +22,7 @@ type Message = 'badName' | 'badFields' | 'badDate' | 'conflict' | 'saveError'
 type Text = (key: Parameters<typeof translate>[1]) => string
 
 /** 本机人物接口，每次操作都须传入当前窗口的会话。 */
-export type ProfileAccess = PhotoAccess & RelationshipAccess & {
+export type ProfileAccess = PhotoAccess & RecordingAccess & RelationshipAccess & {
   People(token: string): Promise<{ code: string, people?: Profile[] }>
   SavePerson(token: string, profile: Profile): Promise<{ code: string, person?: Profile }>
 }
@@ -115,7 +116,7 @@ function Details({ profile, t, edit, children }: { profile: Profile, t: Text, ed
 
 /** 解锁后的本机人物目录。锁定时整个目录和未保存的表单随会话一起卸载。 */
 export function People({ access, token, archive, lock, t }: Props) {
-  const [showPhotos, setShowPhotos] = useState(false)
+  const [view, setView] = useState<'photos' | 'recordings' | 'people'>('people')
   const [people, setPeople] = useState<Profile[]>()
   const [selected, setSelected] = useState('')
   const [editor, setEditor] = useState<'add' | 'edit'>()
@@ -194,15 +195,13 @@ export function People({ access, token, archive, lock, t }: Props) {
     <section className="directory">
       <div className="directory-top">
         <div>
-          <h1>{t(showPhotos ? 'photos' : 'people')}</h1>
+          <h1>{t(view)}</h1>
           <small>{t('admin')} · {t('identifier')} <code>{archive.slice(0, 8)}</code></small>
         </div>
         <div className="directory-tools">
-          {!editor && (
-            <button className="outline" onClick={() => setShowPhotos(!showPhotos)}>
-              {t(showPhotos ? 'people' : 'photos')}
-            </button>
-          )}
+          {!editor && (['people', 'photos', 'recordings'] as const).map(tab => tab !== view && (
+            <button key={tab} className="outline" onClick={() => setView(tab)}>{t(tab)}</button>
+          ))}
           <button className="outline" onClick={lock}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
@@ -211,8 +210,9 @@ export function People({ access, token, archive, lock, t }: Props) {
           </button>
         </div>
       </div>
-      {showPhotos && <Photos access={access} token={token} t={t} lock={lock} />}
-      <div hidden={showPhotos}>
+      {view === 'recordings' && <Recordings access={access} token={token} t={t} lock={lock} />}
+      {view === 'photos' && <Photos access={access} token={token} t={t} lock={lock} />}
+      <div hidden={view !== 'people'}>
       {failed ? (
         <div className="directory-empty"><p role="alert">{t('unavailable')}</p>
           <button className="primary" onClick={reload}>{t('retry')}</button>

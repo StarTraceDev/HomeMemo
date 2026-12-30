@@ -18,5 +18,8 @@ var relationship string
 //go:embed 005_photo.sql
 var photo string
 
+//go:embed 006_recording.sql
+var recording string
+
 // SQL returns the migration scripts in order, starting with schema version 1.
-func SQL() []string { return []string{archive, account, person, relationship, photo} }
+func SQL() []string { return []string{archive, account, person, relationship, photo, recording} }

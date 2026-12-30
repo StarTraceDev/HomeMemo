@@ -26,7 +26,7 @@ var (
 
 const maxBytes = 64 << 20
 
-// Record 只向界面提供当前账号的照片元数据，不含路径或原件摘要。
+// Record 只向界面提供当前账号的媒体元数据，不含路径或原件摘要。
 type Record struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -101,6 +101,15 @@ func (s *Staged) openVerified(ctx context.Context, name string) (*os.File, error
 
 // Prepare 从原生选择器返回的普通文件只读复制，校验落盘字节，再交给解码子进程。
 func Prepare(ctx context.Context, folder, path string) (*Staged, error) {
+	return prepare(ctx, folder, path, false)
+}
+
+// PrepareRecording 复用原件暂存流程，只识别容器，解码失败不丢弃原件。
+func PrepareRecording(ctx context.Context, folder, path string) (*Staged, error) {
+	return prepare(ctx, folder, path, true)
+}
+
+func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, error) {
 	if !filepath.IsAbs(path) {
 		return nil, ErrInvalid
 	}
@@ -182,6 +191,14 @@ func Prepare(ctx context.Context, folder, path string) (*Staged, error) {
 		return nil, err
 	}
 	defer input.Close()
+	if audio {
+		s.Format, err = recordingFormat(input, path)
+		if err != nil {
+			return nil, err
+		}
+		ready = true
+		return s, nil
+	}
 	d, err := probe(ctx, input)
 	if err != nil {
 		return nil, err

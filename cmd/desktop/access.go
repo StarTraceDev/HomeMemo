@@ -15,14 +15,19 @@ import (
 
 // Access 向内嵌页面提供登录和受保护的人物操作。选目录期间保持未连接状态。
 type Access struct {
-	importMu  sync.Mutex
-	pickPhoto func() (string, error)
-	mu        sync.RWMutex
-	service   *auth.Service
+	playback      playback
+	pickRecording func() (string, error)
+	importMu      sync.Mutex
+	pickPhoto     func() (string, error)
+	mu            sync.RWMutex
+	service       *auth.Service
 }
 
 // Reply 仅在成功时携带对应操作的数据，失败只返回语言无关的代码。
 type Reply struct {
+	Recording     *photo.Record          `json:"recording,omitempty"`
+	Recordings    *[]photo.Record        `json:"recordings,omitempty"`
+	Stream        string                 `json:"stream,omitempty"`
 	Image         string                 `json:"image,omitempty"`
 	Photo         *photo.Record          `json:"photo,omitempty"`
 	Photos        *[]photo.Record        `json:"photos,omitempty"`
@@ -45,6 +50,7 @@ func (a *Access) detach() {
 	// 等待已开始的操作完成，再让桌面入口关闭数据库。
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.playback.stop()
 	a.service = nil
 }
 
@@ -112,6 +118,7 @@ func failure(err error) Reply {
 func (a *Access) Begin() Reply {
 	return a.call(func(ctx context.Context, s *auth.Service) Reply {
 		s.Lock()
+		a.playback.stop()
 		exists, err := s.Initialized(ctx)
 		if err != nil {
 			return failure(err)
@@ -146,6 +153,7 @@ func (a *Access) Unlock(password string) Reply {
 func (a *Access) Lock() Reply {
 	return a.call(func(_ context.Context, s *auth.Service) Reply {
 		s.Lock()
+		a.playback.stop()
 		return Reply{Code: "locked"}
 	})
 }
@@ -207,12 +215,22 @@ func (a *Access) SaveRelationship(token string, input person.Relationship) Reply
 
 // ImportPhoto 仅允许原生窗口选择单张照片，拒绝并发弹出多个选择器。
 func (a *Access) ImportPhoto(token string) Reply {
+	return a.importMedia(token, false)
+}
+
+// ImportRecording 只允许通过本机录音选择器选取一个文件。
+func (a *Access) ImportRecording(token string) Reply { return a.importMedia(token, true) }
+
+func (a *Access) importMedia(token string, audio bool) Reply {
 	if !a.importMu.TryLock() {
 		return Reply{Code: "importBusy"}
 	}
 	defer a.importMu.Unlock()
 	a.mu.RLock()
 	s, pick := a.service, a.pickPhoto
+	if audio {
+		pick = a.pickRecording
+	}
 	a.mu.RUnlock()
 	if s == nil || pick == nil {
 		return Reply{Code: "unavailable"}
@@ -232,6 +250,16 @@ func (a *Access) ImportPhoto(token string) Reply {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	if audio {
+		r, err := s.ImportRecording(ctx, token, path)
+		if errors.Is(err, photo.ErrInvalid) {
+			return Reply{Code: "invalidRecording"}
+		}
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Recording: &r}
+	}
 	r, err := s.ImportPhoto(ctx, token, path)
 	if err != nil {
 		return failure(err)

@@ -20,6 +20,10 @@ func (d *DB) StagePhoto(ctx context.Context, path string) (*photo.Staged, error)
 
 // CommitPhoto 先发布再以短事务写入原件索引和独立媒体。提交不明时保留字节供重试核对。
 func (d *DB) CommitPhoto(ctx context.Context, owner string, s *photo.Staged) (photo.Record, error) {
+	return d.commitMedia(ctx, owner, s)
+}
+
+func (d *DB) commitMedia(ctx context.Context, owner string, s *photo.Staged) (photo.Record, error) {
 	var empty photo.Record
 	if _, err := d.writer.Folder(); err != nil {
 		return empty, err
@@ -61,7 +65,7 @@ func (d *DB) CommitPhoto(ctx context.Context, owner string, s *photo.Staged) (ph
 // Photos 仅返回当前账号最近导入的 20 项，不向界面暴露磁盘路径。
 func (d *DB) Photos(ctx context.Context, owner string) ([]photo.Record, error) {
 	rows, err := d.sql.QueryContext(ctx, `SELECT a.id,a.original_name,b.width,b.height,b.size
- FROM asset a JOIN blob b ON a.digest=b.digest WHERE a.owner_id=? ORDER BY a.rowid DESC LIMIT 20`, owner)
+ FROM asset a JOIN blob b ON a.digest=b.digest WHERE b.format IN ('jpeg','png') AND a.owner_id=? ORDER BY a.rowid DESC LIMIT 20`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +91,7 @@ func StorageFull(err error) bool {
 func (d *DB) PhotoPreview(ctx context.Context, owner, id string, large bool) ([]byte, error) {
 	var digest string
 	var size int64
-	err := d.sql.QueryRowContext(ctx, `SELECT b.digest,b.size FROM asset a JOIN blob b ON b.digest=a.digest WHERE a.owner_id=? AND a.id=?`, owner, id).Scan(&digest, &size)
+	err := d.sql.QueryRowContext(ctx, `SELECT b.digest,b.size FROM asset a JOIN blob b ON b.digest=a.digest WHERE b.format IN ('jpeg','png') AND a.owner_id=? AND a.id=?`, owner, id).Scan(&digest, &size)
 	if err != nil {
 		return nil, err
 	}
