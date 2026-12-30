@@ -6,5 +6,8 @@ import _ "embed"
 //go:embed 001_archive.sql
 var archive string
 
+//go:embed 002_account.sql
+var account string
+
 // SQL returns the migration scripts in order, starting with schema version 1.
-func SQL() []string { return []string{archive} }
+func SQL() []string { return []string{archive, account} }

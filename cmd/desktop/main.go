@@ -20,7 +20,7 @@ func run() error {
 		return fmt.Errorf("启动页资源不完整，请重新构建应用: %w", err)
 	}
 
-	// 只从内嵌文件加载界面。没有开发服务器、网络监听或本地业务绑定。
+	// 只从内嵌文件加载界面。只绑定授权入口，不开放网络监听。
 	return runDesktop(&options.App{
 		Title: "HomeMemo",
 		Width: 1152, Height: 720,

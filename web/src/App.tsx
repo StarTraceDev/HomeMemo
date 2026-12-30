@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
+import { AccessPanel } from './AccessPanel'
 import { languageFor, translate } from './i18n'
 
 function readPreference(key: string) {
@@ -53,6 +54,7 @@ export function App() {
   const [language, setLanguage] = useState(() => languageFor(readPreference('homememo.language')))
   const [dark, setDark] = useState(() => readPreference('homememo.theme') === 'dark')
   const nextLanguage = language === 'en' ? 'zh-Hans' : 'en'
+  const desktop = !!(window.go || window.wails || location.hostname === 'wails.localhost' || location.protocol === 'wails:')
   const theme = dark ? 'dark' : 'light'
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key)
 
@@ -81,14 +83,17 @@ export function App() {
           </button>
         </div>
       </header>
-      <main>
-        <Landscape />
-        <h1>{t('heading')}</h1>
-        <p>{t('tagline')}</p>
+      <main className={desktop ? 'desktop' : undefined}>
+        <div className="welcome">
+          <Landscape />
+          <h1>{t('heading')}</h1>
+          <p>{t('tagline')}</p>
+        </div>
+        {desktop && <AccessPanel t={t} />}
       </main>
       <footer>
         <strong>{t('preview')}</strong>
-        <span>{t('note')}</span>
+        <span>{t(desktop ? 'localNote' : 'note')}</span>
       </footer>
     </>
   )

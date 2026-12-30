@@ -59,7 +59,7 @@ func TestOpenReopen(t *testing.T) {
 		if scalar(t, db.sql, "PRAGMA journal_mode") != "wal" || scalar(t, db.sql, "SELECT id FROM archive") != f.ID {
 			t.Fatal("wrong archive or journal")
 		}
-		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "1" {
+		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "2" {
 			t.Fatal("unexpected migration history")
 		}
 		db.sql.SetMaxIdleConns(0)
@@ -86,20 +86,21 @@ func TestOpenReopen(t *testing.T) {
 
 func TestMigrationRollbackAndUpgrade(t *testing.T) {
 	settings, path := fixture(t)
-	db, err := Open(t.Context(), writer(t, settings))
+	// 固定历史版本，独立模拟成功与失败的后续迁移。
+	original := migrations.SQL()[:1:1]
+	db, err := open(t.Context(), writer(t, settings), original)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	original := migrations.SQL()
 	second := append(original, "ALTER TABLE archive ADD COLUMN note TEXT DEFAULT 'ok';")
 	bad := append(second, "UPDATE archive SET created_version=42;")
 	if db, err := open(t.Context(), writer(t, settings), bad); err == nil || db != nil {
 		t.Fatal("invalid migration succeeded")
 	}
-	db, err = Open(t.Context(), writer(t, settings))
+	db, err = open(t.Context(), writer(t, settings), original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +136,7 @@ func TestMigrationRollbackAndUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Open(t.Context(), writer(t, settings)); !errors.Is(err, ErrNewer) {
+	if _, err := open(t.Context(), writer(t, settings), original); !errors.Is(err, ErrNewer) {
 		t.Fatalf("expected newer version: %v", err)
 	}
 	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "before-*.sqlite")); len(files) != 2 {
@@ -318,5 +319,39 @@ func TestRequireOriginalMarker(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("replacement folder was written")
+	}
+}
+
+func TestAdministratorUpgrade(t *testing.T) {
+	settings, path := fixture(t)
+	ctx := t.Context()
+	previous := migrations.SQL()[:1]
+	db, err := open(ctx, writer(t, settings), previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := scalar(t, db.sql, "SELECT id FROM archive")
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(ctx, writer(t, settings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if scalar(t, db.sql, "SELECT count(*) FROM account") != "0" || scalar(t, db.sql, "SELECT id FROM archive") != id {
+		t.Fatal("wrong initial account state")
+	}
+	backups, err := filepath.Glob(filepath.Join(filepath.Dir(path), "before-v1-*.sqlite"))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("snapshot: %v %v", backups, err)
+	}
+	restored, err := connect(backups[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if version, err := validate(ctx, restored, id, previous); err != nil || version != 1 {
+		t.Fatal("snapshot incompatible with previous schema")
 	}
 }
