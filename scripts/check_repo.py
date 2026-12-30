@@ -6,6 +6,7 @@ import sys
 
 
 FILES = {
+    "README.md", "README.en.md", "LICENSE",
     ".gitignore", "go.mod", "go.sum",
     ".github/workflows/repository.yml", ".github/workflows/verify.yml",
     "contracts/fixtures/family.json", "migrations/embed.go",
