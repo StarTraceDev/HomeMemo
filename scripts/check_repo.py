@@ -8,7 +8,7 @@ import sys
 FILES = {
     ".gitignore", "go.mod", "go.sum",
     ".github/workflows/repository.yml", ".github/workflows/verify.yml",
-    "contracts/fixtures/family.json",
+    "contracts/fixtures/family.json", "migrations/embed.go",
     "cmd/desktop/dialog_darwin.m",
     "deploy/macos/icon.swift", "deploy/windows/setup.nsi",
     "deploy/linux/bundle.sh", "deploy/linux/install.sh",

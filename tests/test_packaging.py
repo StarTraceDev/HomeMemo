@@ -72,6 +72,14 @@ class PackagingTests(unittest.TestCase):
             package.output_folder(package.ROOT / "deploy")
         self.assertEqual(package.output_folder(self.folder), self.folder.resolve())
 
+    def test_desktop_embeds_native_sqlite(self):
+        for target, arch in (("darwin", "arm64"), ("darwin", "amd64"), ("windows", "amd64"), ("linux", "amd64")):
+            with self.subTest(target=target, arch=arch), patch.object(package, "run") as run:
+                package.compile_app(self.folder / "app", target, arch)
+                args, kwargs = run.call_args
+                self.assertEqual(kwargs["env"]["CGO_ENABLED"], "1")
+                self.assertIn("sqlite_fts5", args[args.index("-tags") + 1].split(","))
+
     def test_mac_metadata(self):
         info = package.mac_info("0.1.0")
         self.assertEqual(info["CFBundleExecutable"], "HomeMemo")

@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ICON = ROOT / "web/public/homememo.svg"
-TAGS = "production,wv2runtime.error,webkit2_41"
+TAGS = "sqlite_fts5,production,wv2runtime.error,webkit2_41"
 MIN_RUNTIME_SIZE = 50 * 1024 * 1024
 
 
@@ -44,13 +44,12 @@ def output_folder(folder):
 
 
 def compile_app(binary, system, arch):
-    env = dict(os.environ, GOOS=system, GOARCH=arch)
+    env = dict(os.environ, GOOS=system, GOARCH=arch, CGO_ENABLED="1")
     flags = "-s -w"
     if system == "darwin":
-        env.update(CGO_ENABLED="1", CGO_CFLAGS="-mmacosx-version-min=13.0",
+        env.update(CGO_CFLAGS="-mmacosx-version-min=13.0",
                    CGO_LDFLAGS="-mmacosx-version-min=13.0")
     if system == "windows":
-        env.update(CGO_ENABLED="0")
         flags += " -H windowsgui"
     run("go", "build", "-trimpath", "-tags", TAGS, "-ldflags", flags,
         "-o", binary, "./cmd/desktop", env=env)

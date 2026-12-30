@@ -12,6 +12,7 @@ int installExclusive(const char *, const char *);
 import "C"
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -101,7 +102,14 @@ func runDesktop(app *options.App) error {
 			}
 			continue
 		}
-		return errors.Join(wails.Run(app), writer.Close())
+		db, err := openDatabase(context.Background(), writer)
+		if err != nil {
+			if setup.ask(setupTitle, databaseMessage(err), retrySetup, "") == 0 {
+				return nil
+			}
+			continue
+		}
+		return errors.Join(wails.Run(app), db.Close())
 	}
 	return nil
 }

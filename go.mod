@@ -5,6 +5,7 @@ go 1.26.0
 ignore ./web/node_modules
 
 require (
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/wailsapp/wails/v2 v2.17.7
 	golang.org/x/net v0.60.0
 	golang.org/x/sys v0.48.0

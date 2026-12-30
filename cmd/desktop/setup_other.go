@@ -10,7 +10,7 @@ import (
 	goruntime "runtime"
 	"sync"
 
-	"github.com/StarTraceDev/HomeMemo/internal/location"
+	"github.com/StarTraceDev/HomeMemo/internal/database"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -20,7 +20,7 @@ func runDesktop(app *options.App) error {
 	// 系统选择器需要已初始化的原生窗口。在取得独占权之前保持窗口隐藏。
 	app.StartHidden = true
 	var once sync.Once
-	var writer *location.Writer
+	var db *database.DB
 	app.OnDomReady = func(ctx context.Context) {
 		once.Do(func() {
 			ui := folderUI{
@@ -41,14 +41,21 @@ func runDesktop(app *options.App) error {
 					config, err = os.UserCacheDir()
 				}
 				if err == nil {
-					writer = ui.open(filepath.Join(config, "HomeMemo"))
-					break
+					writer := ui.open(filepath.Join(config, "HomeMemo"))
+					if writer == nil {
+						break
+					}
+					db, err = openDatabase(ctx, writer)
+					if err == nil || !ui.ask(databaseMessage(err)) {
+						break
+					}
+					continue
 				}
 				if !ui.ask(settingsFailed) {
 					break
 				}
 			}
-			if writer == nil {
+			if db == nil {
 				runtime.Quit(ctx)
 				return
 			}
@@ -58,8 +65,8 @@ func runDesktop(app *options.App) error {
 	err := wails.Run(app)
 	// 与异步的首次 DomReady 同步，关闭时不能再启动一次目录选择。
 	once.Do(func() {})
-	if writer != nil {
-		return errors.Join(err, writer.Close())
+	if db != nil {
+		return errors.Join(err, db.Close())
 	}
 	return err
 }

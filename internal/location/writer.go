@@ -16,13 +16,33 @@ var ErrUnconfigured = errors.New("data folder is not configured")
 
 // Writer holds the operating system lock until Close or process exit.
 type Writer struct {
-	file *os.File
-	once sync.Once
-	err  error
+	folder Folder
+	file   *os.File
+	once   sync.Once
+	err    error
+}
+
+// Folder verifies that the current path still refers to the locked folder.
+func (w *Writer) Folder() (Folder, error) {
+	if w == nil || w.file == nil {
+		return Folder{}, os.ErrInvalid
+	}
+	root, err := openFolder(w.folder)
+	if err != nil {
+		return Folder{}, err
+	}
+	defer root.Close()
+	if err := checkIdentity(root, w.file, w.folder.ID); err != nil {
+		return Folder{}, err
+	}
+	return w.folder, nil
 }
 
 // Close releases the writer exactly once, including on startup failure.
 func (w *Writer) Close() error {
+	if w == nil || w.file == nil {
+		return os.ErrInvalid
+	}
 	w.once.Do(func() { w.err = errors.Join(unlock(w.file), w.file.Close()) })
 	return w.err
 }
@@ -55,7 +75,7 @@ func acquireFolder(f Folder) (*Writer, error) {
 	if err := tryLock(file); err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
-	w := &Writer{file: file}
+	w := &Writer{file: file, folder: f}
 	if err := checkIdentity(root, file, f.ID); err != nil {
 		return nil, errors.Join(err, w.Close())
 	}
@@ -106,7 +126,7 @@ func checkIdentity(root *os.Root, file *os.File, id string) error {
 	if !entry.Mode().IsRegular() || !os.SameFile(entry, locked) {
 		return os.ErrInvalid
 	}
-	raw, err := io.ReadAll(io.LimitReader(file, 33))
+	raw, err := io.ReadAll(io.NewSectionReader(file, 0, 33))
 	if err != nil {
 		return err
 	}
