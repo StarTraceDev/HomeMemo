@@ -145,6 +145,11 @@ func (s *Service) Lock() {
 func (s *Service) Archive(ctx context.Context, token string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.authorizedArchive(ctx, token)
+}
+
+// 调用方持有 mu 直到读写完成，不能在验证和实际操作之间切换会话。
+func (s *Service) authorizedArchive(ctx context.Context, token string) (string, error) {
 	if s.token == "" || subtle.ConstantTimeCompare([]byte(s.token), []byte(token)) != 1 {
 		return "", ErrLocked
 	}

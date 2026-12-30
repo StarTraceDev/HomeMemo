@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { People, type ProfileAccess } from './People'
 import type { translate } from './i18n'
 
 type Reply = { code: string, token?: string, archive?: string }
-type Access = {
+type Access = ProfileAccess & {
   Begin(): Promise<Reply>
   Create(password: string, confirmation: string): Promise<Reply>
   Unlock(password: string): Promise<Reply>
@@ -26,7 +27,7 @@ export function AccessPanel({ t }: { t: Text }) {
   const [phase, setPhase] = useState<Phase>('starting')
   const [message, setMessage] = useState<Message>()
   const [busy, setBusy] = useState(false)
-  const [archive, setArchive] = useState('')
+  const [session, setSession] = useState<{ archive: string, token: string }>()
   const password = useRef<HTMLInputElement>(null)
   const confirmation = useRef<HTMLInputElement>(null)
   const access = window.go?.main?.Access
@@ -86,7 +87,7 @@ export function AccessPanel({ t }: { t: Text }) {
           if (!reply.token) break
           const view = await access.Archive(reply.token)
           if (view.code !== 'ok' || !view.archive || !/^[a-f0-9]{32}$/.test(view.archive)) break
-          setArchive(view.archive)
+          setSession({ archive: view.archive, token: reply.token })
           setPhase('open')
           return
         }
@@ -102,9 +103,9 @@ export function AccessPanel({ t }: { t: Text }) {
     }
   }
 
-  async function lock() {
+  const lock = useCallback(async () => {
     // 立即移除受保护视图。只有后台确认撤销后才显示解锁表单。
-    setArchive('')
+    setSession(undefined)
     setPhase('failed')
     setBusy(true)
     try {
@@ -115,6 +116,10 @@ export function AccessPanel({ t }: { t: Text }) {
     } finally {
       setBusy(false)
     }
+  }, [access])
+
+  if (phase === 'open' && access && session) {
+    return <People access={access} {...session} lock={lock} t={t} />
   }
 
   const setup = phase === 'setup'
@@ -128,13 +133,6 @@ export function AccessPanel({ t }: { t: Text }) {
           <button className="primary" onClick={() => { setMessage(undefined); setPhase('starting') }}>
             {t('retry')}
           </button>
-        </>
-      ) : phase === 'open' ? (
-        <>
-          <h2>{t('opened')}</h2>
-          <p>{t('admin')}</p>
-          <p>{t('identifier')} <code>{archive.slice(0, 8)}</code></p>
-          <button className="primary" autoFocus onClick={lock}>{t('lock')}</button>
         </>
       ) : (
         <form key={phase} onSubmit={submit}>

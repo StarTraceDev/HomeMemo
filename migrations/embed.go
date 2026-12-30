@@ -9,5 +9,8 @@ var archive string
 //go:embed 002_account.sql
 var account string
 
+//go:embed 003_person.sql
+var person string
+
 // SQL returns the migration scripts in order, starting with schema version 1.
-func SQL() []string { return []string{archive, account} }
+func SQL() []string { return []string{archive, account, person} }

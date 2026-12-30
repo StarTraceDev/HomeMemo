@@ -59,7 +59,7 @@ func TestOpenReopen(t *testing.T) {
 		if scalar(t, db.sql, "PRAGMA journal_mode") != "wal" || scalar(t, db.sql, "SELECT id FROM archive") != f.ID {
 			t.Fatal("wrong archive or journal")
 		}
-		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "2" {
+		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "3" {
 			t.Fatal("unexpected migration history")
 		}
 		db.sql.SetMaxIdleConns(0)
@@ -353,5 +353,39 @@ func TestAdministratorUpgrade(t *testing.T) {
 	defer restored.Close()
 	if version, err := validate(ctx, restored, id, previous); err != nil || version != 1 {
 		t.Fatal("snapshot incompatible with previous schema")
+	}
+}
+
+func TestProfileUpgrade(t *testing.T) {
+	settings, path := fixture(t)
+	ctx := t.Context()
+	old := migrations.SQL()[:2]
+	db, err := open(ctx, writer(t, settings), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := scalar(t, db.sql, "SELECT id FROM archive")
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(ctx, writer(t, settings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if scalar(t, db.sql, "SELECT count(*) FROM person") != "0" {
+		t.Fatal("unexpected people")
+	}
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(path), "before-v2-*.sqlite"))
+	if err != nil || len(files) != 1 {
+		t.Fatal("v2 backup missing")
+	}
+	backup, err := connect(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backup.Close()
+	if v, err := validate(ctx, backup, id, old); err != nil || v != 2 {
+		t.Fatal("bad rollback copy")
 	}
 }

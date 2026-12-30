@@ -8,19 +8,22 @@ import (
 
 	"github.com/StarTraceDev/HomeMemo/internal/auth"
 	"github.com/StarTraceDev/HomeMemo/internal/database"
+	"github.com/StarTraceDev/HomeMemo/internal/person"
 )
 
-// Access 仅向内嵌页面绑定桌面登录操作。选目录期间保持未连接状态。
+// Access 向内嵌页面提供登录和受保护的人物操作。选目录期间保持未连接状态。
 type Access struct {
 	mu      sync.RWMutex
 	service *auth.Service
 }
 
-// Reply 在登录成功时带会话，在鉴权读取后带档案 ID。失败只返回语言无关的代码。
+// Reply 仅在成功时携带对应操作的数据，失败只返回语言无关的代码。
 type Reply struct {
-	Code    string `json:"code"`
-	Token   string `json:"token,omitempty"`
-	Archive string `json:"archive,omitempty"`
+	Code    string            `json:"code"`
+	Token   string            `json:"token,omitempty"`
+	Archive string            `json:"archive,omitempty"`
+	People  *[]person.Profile `json:"people,omitempty"`
+	Person  *person.Profile   `json:"person,omitempty"`
 }
 
 func (a *Access) attach(db *database.DB) {
@@ -49,6 +52,14 @@ func (a *Access) call(fn func(context.Context, *auth.Service) Reply) Reply {
 
 func failure(err error) Reply {
 	switch {
+	case errors.Is(err, person.ErrName):
+		return Reply{Code: "badName"}
+	case errors.Is(err, person.ErrFields):
+		return Reply{Code: "badFields"}
+	case errors.Is(err, person.ErrDate):
+		return Reply{Code: "badDate"}
+	case errors.Is(err, person.ErrConflict):
+		return Reply{Code: "conflict"}
 	case errors.Is(err, auth.ErrPassword):
 		return Reply{Code: "invalid"}
 	case errors.Is(err, auth.ErrMismatch):
@@ -116,5 +127,27 @@ func (a *Access) Archive(token string) Reply {
 			return failure(err)
 		}
 		return Reply{Code: "ok", Archive: id}
+	})
+}
+
+// People 在会话有效时返回人物列表，空档案返回空数组。
+func (a *Access) People(token string) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		people, err := s.People(ctx, token)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", People: &people}
+	})
+}
+
+// SavePerson 保存无账号人物，版本冲突时保留原记录。
+func (a *Access) SavePerson(token string, input person.Profile) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		saved, err := s.SavePerson(ctx, token, input)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Person: &saved}
 	})
 }
