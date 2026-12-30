@@ -7,7 +7,6 @@ import (
 	"log"
 
 	"github.com/StarTraceDev/HomeMemo/web"
-	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
@@ -22,7 +21,7 @@ func run() error {
 	}
 
 	// 只从内嵌文件加载界面。没有开发服务器、网络监听或本地业务绑定。
-	return wails.Run(&options.App{
+	return runDesktop(&options.App{
 		Title: "HomeMemo",
 		Width: 1152, Height: 720,
 		MinWidth: 420, MinHeight: 360,
@@ -31,9 +30,6 @@ func run() error {
 }
 
 func main() {
-	if !prepareDesktop() {
-		return
-	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

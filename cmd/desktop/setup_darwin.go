@@ -22,6 +22,8 @@ import (
 	"unsafe"
 
 	"github.com/StarTraceDev/HomeMemo/internal/location"
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
 )
 
 const (
@@ -58,46 +60,50 @@ type macSetup struct {
 	pick                    func(string) string
 }
 
-func prepareDesktop() bool {
+func runDesktop(app *options.App) error {
 	exe, err := os.Executable()
 	if err != nil {
-		return false
+		return nil
 	}
 	bundle := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
-	// go run 和独立开发二进制没有安装步骤。
-	if !strings.HasSuffix(bundle, ".app") || exe != filepath.Join(bundle, "Contents", "MacOS", "HomeMemo") {
-		return true
-	}
+	packaged := strings.HasSuffix(bundle, ".app") && exe == filepath.Join(bundle, "Contents", "MacOS", "HomeMemo")
 	support, err := os.UserConfigDir()
 	var disk syscall.Statfs_t
-	if err != nil || syscall.Statfs(bundle, &disk) != nil {
+	if err != nil || (packaged && syscall.Statfs(bundle, &disk) != nil) {
 		askSetup(setupTitle, "无法读取本机目录。请重新打开应用。 / Reopen the app to access local folders.", "好 / OK", "")
-		return false
+		return nil
 	}
 	prompted := false
 	setup := macSetup{support: support, pick: pickFolder, ask: func(title, body, action, change string) int {
 		prompted = true
 		return askSetup(title, body, action, change)
 	}}
-	if C.readOnlyMount(C.uint(disk.Flags)) != 0 {
+	if packaged && C.readOnlyMount(C.uint(disk.Flags)) != 0 {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return false
+			return nil
 		}
 		setup.source = bundle
 		setup.target = filepath.Join(home, "Applications", "HomeMemo.app")
 	}
-	if !setup.run() {
-		return false
-	}
-	if prompted {
-		// AppKit 已在模态对话框中完成启动。让 Wails 在全新的应用生命周期里注册委托。
-		if err := syscall.Exec(exe, []string{exe}, os.Environ()); err != nil {
-			askSetup(setupTitle, "设置已保存，请重新打开应用。 / Settings saved. Reopen HomeMemo.", "好 / OK", "")
-			return false
+	for setup.run() {
+		if prompted {
+			// AppKit 已在模态对话框中完成启动。让 Wails 在全新的应用生命周期里注册委托。
+			if err := syscall.Exec(exe, []string{exe}, os.Environ()); err != nil {
+				askSetup(setupTitle, "设置已保存，请重新打开应用。 / Settings saved. Reopen HomeMemo.", "好 / OK", "")
+				return nil
+			}
 		}
+		writer, err := location.Acquire(filepath.Join(support, "HomeMemo"))
+		if err != nil {
+			if setup.ask(setupTitle, lockMessage(err), retrySetup, "") == 0 {
+				return nil
+			}
+			continue
+		}
+		return errors.Join(wails.Run(app), writer.Close())
 	}
-	return true
+	return nil
 }
 
 func description(path string) string {
@@ -125,9 +131,15 @@ func (s macSetup) run() bool {
 				return false
 			case 2:
 				original := s.pick(locateOriginal)
-				if original != "" && location.Save(settings, original, f.ID) != nil {
-					if s.ask(locateOriginal, "目录标识不匹配或不可写。 / Folder identity does not match or is not writable.", retrySetup, "") == 0 {
-						return false
+				if original != "" {
+					if err := location.Save(settings, original, f.ID); err != nil {
+						msg := saveFailed
+						if errors.Is(err, location.ErrBusy) {
+							msg = busyFolder
+						}
+						if s.ask(locateOriginal, msg, retrySetup, "") == 0 {
+							return false
+						}
 					}
 				}
 			}

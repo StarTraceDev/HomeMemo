@@ -3,6 +3,7 @@ package location
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -21,7 +22,8 @@ func TestChooseAndRelocate(t *testing.T) {
 	if err != nil || got.Path != path || got.ID == "" {
 		t.Fatalf("load %v %v", got, err)
 	}
-	if info, err := os.Stat(filepath.Join(settings, "location.json")); err != nil || info.Mode().Perm()&0077 != 0 {
+	// Windows 的 Mode 不包含用户 ACL，不能以 Unix 权限位判断配置权限。
+	if info, err := os.Stat(filepath.Join(settings, "location.json")); err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
 		t.Fatal("private settings required")
 	}
 	moved := filepath.Join(base, "新位置")
@@ -95,7 +97,8 @@ func TestInvalidPreferencesAndUnwritableParent(t *testing.T) {
 	if err := os.Mkdir(parent, 0500); err != nil {
 		t.Fatal(err)
 	}
-	if os.Geteuid() != 0 && Save(settings, filepath.Join(parent, "data"), "") == nil {
+	// Windows 的目录只读属性不限制创建子文件，另用只读标识文件验证写入拒绝。
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 && Save(settings, filepath.Join(parent, "data"), "") == nil {
 		t.Fatal("unwritable folder accepted")
 	}
 	if err := os.MkdirAll(settings, 0700); err != nil {

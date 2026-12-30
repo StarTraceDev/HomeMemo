@@ -52,43 +52,16 @@ func Load(settings string) (Folder, error) {
 	if err != nil || f.ID == "" {
 		return f, err
 	}
-	return f, verify(f)
-}
-
-func verify(f Folder) error {
-	info, err := os.Lstat(f.Path)
+	root, err := openFolder(f)
 	if err != nil {
-		return err
-	}
-	if !info.IsDir() {
-		return os.ErrInvalid
-	}
-	root, err := os.OpenRoot(f.Path)
-	if err != nil {
-		return err
+		return f, err
 	}
 	defer root.Close()
-	info, err = root.Lstat(marker)
+	file, err := root.Open(marker)
 	if err != nil {
-		return err
+		return f, err
 	}
-	if !info.Mode().IsRegular() || info.Size() != 32 {
-		return os.ErrInvalid
-	}
-	id, err := root.ReadFile(marker)
-	if err != nil {
-		return err
-	}
-	if string(id) != f.ID {
-		return os.ErrInvalid
-	}
-	// 只有标识相符后才探测写权限。不得在同名空目录里初始化新档案。
-	probe := ".write-" + rand.Text()
-	file, err := root.OpenFile(probe, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	return errors.Join(file.Close(), root.Remove(probe))
+	return f, errors.Join(checkIdentity(root, file, f.ID), file.Close())
 }
 
 // Save records a new private directory or reconnects the exact original.
@@ -105,6 +78,7 @@ func Save(settings, path, expectedID string) (result error) {
 		return os.ErrExist
 	}
 	f := Folder{Path: path, ID: expectedID}
+	published := false
 	if expectedID == "" {
 		var id [16]byte
 		if _, err := rand.Read(id[:]); err != nil {
@@ -123,7 +97,7 @@ func Save(settings, path, expectedID string) (result error) {
 		identity, _ := m.Stat()
 		// 回滚仅清理本次创建的标识和空文件夹，不递归删除用户文件。
 		defer func() {
-			if result != nil {
+			if result != nil && !published {
 				name := filepath.Join(path, marker)
 				if original, err := os.Lstat(name); err == nil && identity != nil && os.SameFile(original, identity) {
 					_ = os.Remove(name)
@@ -136,9 +110,11 @@ func Save(settings, path, expectedID string) (result error) {
 			return err
 		}
 	}
-	if err := verify(f); err != nil {
+	writer, err := acquireFolder(f)
+	if err != nil {
 		return err
 	}
+	defer func() { result = errors.Join(result, writer.Close()) }()
 	if err := os.MkdirAll(settings, 0700); err != nil {
 		return err
 	}
@@ -154,7 +130,9 @@ func Save(settings, path, expectedID string) (result error) {
 	dest := filepath.Join(settings, "location.json")
 	if expectedID == "" {
 		// 并发运行的两个首次安装程序不能覆盖对方刚刚选好的路径。
-		return os.Link(tmp.Name(), dest)
+		err = os.Link(tmp.Name(), dest)
+		published = err == nil
+		return err
 	}
 	return os.Rename(tmp.Name(), dest)
 }
