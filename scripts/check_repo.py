@@ -9,6 +9,7 @@ FILES = {
     ".gitignore", "go.mod", "go.sum",
     ".github/workflows/repository.yml", ".github/workflows/verify.yml",
     "contracts/fixtures/family.json",
+    "cmd/desktop/dialog_darwin.m",
     "deploy/macos/icon.swift", "deploy/windows/setup.nsi",
     "deploy/linux/bundle.sh", "deploy/linux/install.sh",
     "web/assets.go", "web/index.html", "web/package.json", "web/package-lock.json",

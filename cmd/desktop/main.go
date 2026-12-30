@@ -31,6 +31,9 @@ func run() error {
 }
 
 func main() {
+	if !prepareDesktop() {
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
