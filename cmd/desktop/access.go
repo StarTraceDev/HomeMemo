@@ -19,11 +19,13 @@ type Access struct {
 
 // Reply 仅在成功时携带对应操作的数据，失败只返回语言无关的代码。
 type Reply struct {
-	Code    string            `json:"code"`
-	Token   string            `json:"token,omitempty"`
-	Archive string            `json:"archive,omitempty"`
-	People  *[]person.Profile `json:"people,omitempty"`
-	Person  *person.Profile   `json:"person,omitempty"`
+	Relationships *[]person.Relationship `json:"relationships,omitempty"`
+	Relationship  *person.Relationship   `json:"relationship,omitempty"`
+	Code          string                 `json:"code"`
+	Token         string                 `json:"token,omitempty"`
+	Archive       string                 `json:"archive,omitempty"`
+	People        *[]person.Profile      `json:"people,omitempty"`
+	Person        *person.Profile        `json:"person,omitempty"`
 }
 
 func (a *Access) attach(db *database.DB) {
@@ -52,6 +54,18 @@ func (a *Access) call(fn func(context.Context, *auth.Service) Reply) Reply {
 
 func failure(err error) Reply {
 	switch {
+	case errors.Is(err, person.ErrSelf):
+		return Reply{Code: "selfLink"}
+	case errors.Is(err, person.ErrReference):
+		return Reply{Code: "missingPerson"}
+	case errors.Is(err, person.ErrRelationship):
+		return Reply{Code: "badRelationship"}
+	case errors.Is(err, person.ErrCycle):
+		return Reply{Code: "ancestorCycle"}
+	case errors.Is(err, person.ErrDuplicate):
+		return Reply{Code: "duplicateLink"}
+	case errors.Is(err, person.ErrPeriod):
+		return Reply{Code: "badPeriod"}
 	case errors.Is(err, person.ErrName):
 		return Reply{Code: "badName"}
 	case errors.Is(err, person.ErrFields):
@@ -149,5 +163,27 @@ func (a *Access) SavePerson(token string, input person.Profile) Reply {
 			return failure(err)
 		}
 		return Reply{Code: "ok", Person: &saved}
+	})
+}
+
+// Relationships 按当前会话和人物 ID 读取直接关系。
+func (a *Access) Relationships(token, focus string) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		links, err := s.Relationships(ctx, token, focus)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Relationships: &links}
+	})
+}
+
+// SaveRelationship 创建关系或按版本修订，失败时只返回错误码。
+func (a *Access) SaveRelationship(token string, input person.Relationship) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		link, err := s.SaveRelationship(ctx, token, input)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Relationship: &link}
 	})
 }

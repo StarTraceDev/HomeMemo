@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { translate } from './i18n'
 import './people.css'
+import { Relationships, type RelationshipAccess } from './Relationships'
 
 type Profile = {
   id: string
@@ -19,7 +20,7 @@ type Message = 'badName' | 'badFields' | 'badDate' | 'conflict' | 'saveError'
 type Text = (key: Parameters<typeof translate>[1]) => string
 
 /** 本机人物接口，每次操作都须传入当前窗口的会话。 */
-export type ProfileAccess = {
+export type ProfileAccess = RelationshipAccess & {
   People(token: string): Promise<{ code: string, people?: Profile[] }>
   SavePerson(token: string, profile: Profile): Promise<{ code: string, person?: Profile }>
 }
@@ -91,7 +92,7 @@ function Editor({ current, t, cancel, submit, busy, error }: {
   )
 }
 
-function Details({ profile, t, edit }: { profile: Profile, t: Text, edit: () => void }) {
+function Details({ profile, t, edit, children }: { profile: Profile, t: Text, edit: () => void, children: ReactNode }) {
   const details = ['birth', 'birthPlace', 'death', 'deathPlace', 'bio', 'notes'] as const
   return (
     <article className="profile-view">
@@ -100,6 +101,7 @@ function Details({ profile, t, edit }: { profile: Profile, t: Text, edit: () => 
         <button className="outline" onClick={edit}>{t('editPerson')}</button>
       </div>
       <small>{t('personID')} <code>{profile.id}</code></small>
+      {children}
       <dl>
         <div><dt>{t('aliases')}</dt><dd>{profile.aliases.join(' · ') || t('unknown')}</dd></div>
         {details.map(key => (
@@ -230,7 +232,12 @@ export function People({ access, token, archive, lock, t }: Props) {
           </nav>
           <div>
             {saved && <p role="status">{t('saved')}</p>}
-            {current && <Details profile={current} t={t} edit={() => changeEditor('edit')} />}
+            {current && (
+              <Details profile={current} t={t} edit={() => changeEditor('edit')}>
+                <Relationships key={current.id} focus={current.id} people={people}
+                  access={access} token={token} lock={lock} t={t} />
+              </Details>
+            )}
           </div>
         </div>
       )}

@@ -10,6 +10,7 @@ test('same-name profiles keep separate identities across edits, language changes
       async Unlock() { return { code: 'ok', token: 'test-key' } },
       async Lock() { return { code: 'locked' } },
       async Archive() { return { code: 'ok', archive: 'abcd1234'.repeat(4) } },
+      async Relationships() { return { code: 'ok', relationships: [] } },
       async People(token: string) {
         if (token !== 'test-key') return { code: 'locked' }
         return { code: 'ok', people: structuredClone(people) }
@@ -79,6 +80,7 @@ test('expired session clears the editor and returns to the lock screen', async (
       async Unlock() { return { code: 'ok', token: 'test-key' } },
       async Archive() { return { code: 'ok', archive: 'abcd1234'.repeat(4) } },
       async Lock() { return { code: 'locked' } },
+      async Relationships() { return { code: 'ok', relationships: [] } },
       async People() { return { code: 'ok', people: [] } },
       async SavePerson() { return { code: 'locked' } },
     } } } })

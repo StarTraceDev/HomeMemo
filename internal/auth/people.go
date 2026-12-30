@@ -27,3 +27,25 @@ func (s *Service) SavePerson(ctx context.Context, token string, p person.Profile
 	}
 	return s.db.SavePerson(ctx, id, p)
 }
+
+// Relationships 只向本档案的有效管理员会话返回人物关系。
+func (s *Service) Relationships(ctx context.Context, token, focus string) ([]person.Relationship, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	archive, err := s.authorizedArchive(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.db.Relationships(ctx, archive, focus)
+}
+
+// SaveRelationship 在本次会话内登记或修订关系，双方均不由此获得访问权限。
+func (s *Service) SaveRelationship(ctx context.Context, token string, r person.Relationship) (person.Relationship, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	archive, err := s.authorizedArchive(ctx, token)
+	if err != nil {
+		return person.Relationship{}, err
+	}
+	return s.db.SaveRelationship(ctx, archive, r)
+}

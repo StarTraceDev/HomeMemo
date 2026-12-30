@@ -116,15 +116,19 @@ func (p *Profile) Normalize() (Date, Date, error) {
 		return Date{}, Date{}, ErrFields
 	}
 	p.Birth, p.Death = strings.TrimSpace(p.Birth), strings.TrimSpace(p.Death)
-	if !line(p.Birth, 120) || !line(p.Death, 120) {
+	return datePair(p.Birth, p.Death)
+}
+
+func datePair(first, last string) (Date, Date, error) {
+	if !line(first, 120) || !line(last, 120) {
 		return Date{}, Date{}, ErrDate
 	}
-	birth, ok := parseDate(p.Birth)
-	death, alsoOK := parseDate(p.Death)
-	if !ok || !alsoOK || reversed(birth, death) {
+	start, ok := parseDate(first)
+	end, endOK := parseDate(last)
+	if !ok || !endOK || reversed(start, end) {
 		return Date{}, Date{}, ErrDate
 	}
-	return birth, death, nil
+	return start, end, nil
 }
 
 func reversed(birth, death Date) bool {
