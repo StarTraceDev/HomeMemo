@@ -10,6 +10,8 @@ coverage/
 records/
 docs/
 *.md
+!/README.md
+!/README.en.md
 *.pdf
 *.rtf
 *.docx
