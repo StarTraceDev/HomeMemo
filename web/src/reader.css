@@ -1,0 +1,9 @@
+.reader { max-width: 48rem; margin: auto; overflow-wrap: anywhere; line-height: 1.65; }
+.reader fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+.reader fieldset > div { border-bottom: 1px solid var(--border); padding: .6rem 0; }
+.reader label { display: flex; align-items: flex-start; gap: .65rem; padding: .55rem 0; cursor: pointer; }
+.reader input { flex: none; width: 1.15rem; height: 1.15rem; margin: .2rem 0; accent-color: var(--accent); }
+.reader small, .reader details, .reader div label + small ~ label { display: block; margin-left: 1.8rem; }
+.reader details { white-space: pre-wrap; }
+.reader summary { cursor: pointer; color: var(--accent); }
+.reader fieldset > label { margin: 1rem 0; }

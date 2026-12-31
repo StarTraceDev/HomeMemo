@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/StarTraceDev/HomeMemo/internal/video"
 )
 
 // 只读有界文件头，不在主进程解码外部音频。播放能力取决于系统解码器。
@@ -48,9 +50,9 @@ func recordingFormat(f *os.File, path string) (string, error) {
 	return "", ErrInvalid
 }
 
-// OpenRecording 只打开数据库指定的原件，校验长度与摘要后交给授权播放层。
-func OpenRecording(ctx context.Context, folder, digest string, size int64) (*os.File, error) {
-	if raw, err := hex.DecodeString(digest); err != nil || len(raw) != 32 || size < 1 || size > maxBytes {
+// OpenOriginal 只打开数据库指定的原件，校验长度与摘要后交给授权调用方。
+func OpenOriginal(ctx context.Context, folder, digest string, size int64) (*os.File, error) {
+	if raw, err := hex.DecodeString(digest); err != nil || len(raw) != 32 || size < 1 || size > video.MaxBytes {
 		return nil, ErrInvalid
 	}
 	root, err := os.OpenRoot(folder)

@@ -46,12 +46,12 @@ func randomID(n int) string {
 
 // Service 对应一个独占打开的档案。串行验证限制内存峰值，锁定与读取在同一把锁内完成。
 type Service struct {
-	mu               sync.Mutex
-	db               *database.DB
-	now              func() time.Time
-	failures         int
-	retryAt          time.Time
-	token, accountID string
+	mu                       sync.Mutex
+	db                       *database.DB
+	now                      func() time.Time
+	failures                 int
+	retryAt                  time.Time
+	token, accountID, viewer string
 }
 
 // New 为已打开的本机档案建立锁定状态，不恢复上次运行的会话。
@@ -66,6 +66,7 @@ func (s *Service) Initialized(ctx context.Context) (bool, error) {
 func (s *Service) issue(a *database.Administrator) string {
 	s.token = randomID(32)
 	s.accountID = a.ID
+	s.viewer = ""
 	s.failures = 0
 	s.retryAt = time.Time{}
 	return s.token
@@ -80,14 +81,8 @@ func (s *Service) Create(ctx context.Context, password, confirmation string) (st
 	} else if exists {
 		return "", ErrExists
 	}
-	if len(password) > 1024 || !utf8.ValidString(password) || strings.TrimSpace(password) == "" {
-		return "", ErrPassword
-	}
-	if n := utf8.RuneCountInString(password); n < 15 || n > 256 {
-		return "", ErrPassword
-	}
-	if password != confirmation {
-		return "", ErrMismatch
+	if err := ValidatePassword(password, confirmation); err != nil {
+		return "", err
 	}
 	salt := make([]byte, 16)
 	rand.Read(salt)
@@ -138,7 +133,7 @@ func (s *Service) Unlock(ctx context.Context, password string) (string, error) {
 func (s *Service) Lock() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.token, s.accountID = "", ""
+	s.token, s.accountID, s.viewer = "", "", ""
 }
 
 // Archive 仅向当前会话返回档案标识，拒绝空值、旧会话和其他档案的凭据。
@@ -150,8 +145,22 @@ func (s *Service) Archive(ctx context.Context, token string) (string, error) {
 
 // 调用方持有 mu 直到读写完成，不能在验证和实际操作之间切换会话。
 func (s *Service) authorizedArchive(ctx context.Context, token string) (string, error) {
-	if s.token == "" || subtle.ConstantTimeCompare([]byte(s.token), []byte(token)) != 1 {
+	if s.viewer != "" || s.token == "" || subtle.ConstantTimeCompare([]byte(s.token), []byte(token)) != 1 {
 		return "", ErrLocked
 	}
 	return s.db.AdministratorArchive(ctx, s.accountID)
+}
+
+// ValidatePassword 允许初始化入口在创建目录之前核对管理员密码。
+func ValidatePassword(password, confirmation string) error {
+	if len(password) > 1024 || !utf8.ValidString(password) || strings.TrimSpace(password) == "" {
+		return ErrPassword
+	}
+	if n := utf8.RuneCountInString(password); n < 15 || n > 256 {
+		return ErrPassword
+	}
+	if password != confirmation {
+		return ErrMismatch
+	}
+	return nil
 }

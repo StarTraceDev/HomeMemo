@@ -19,8 +19,13 @@ test('record an uncertain link, view its inverse, edit and lock offline', async 
         if (token !== 'test-key') return { code: 'locked' }
         return { code: 'ok', relationships: links.filter(r => [r.fromId, r.toId].includes(id)) }
       },
+      async ConfirmRelationship(token: string, data: Link, losses: {id: string}[]) {
+        if (token !== 'test-key' || losses[0]?.id !== 'abc12345') return { code: 'locked' }
+        return { code: 'ok', relationship: { ...data, revision: data.revision + 1 } }
+      },
       async SaveRelationship(token: string, data: Link) {
         if (token !== 'test-key') return { code: 'locked' }
+        if (data.id) return { code: 'reviewLoss', losses: [{ person: data.toId, kind: 'asset', id: 'abc12345', revision: 1 }] }
         if (failOnce) {
           failOnce = false
           return { code: 'ancestorCycle' }
@@ -61,6 +66,11 @@ test('record an uncertain link, view its inverse, edit and lock offline', async 
   await expect(page.getByLabel('Start date')).toHaveValue('约 1990 年')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByRole('button', { name: 'Save relationship' }).click()
+  await expect(page.getByRole('alert')).toContainText('abc12345')
+  await page.getByLabel('Start date').fill('1991')
+  await expect(page.getByText('Confirm removal and save')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save relationship' }).click()
+  await page.getByRole('button', { name: 'Confirm removal and save' }).click()
   await expect(row).toHaveCount(1)
   await expect(row).toContainText('Confirmed')
   await page.getByRole('button', { name: 'Lock archive' }).click()

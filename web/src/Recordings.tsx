@@ -1,3 +1,4 @@
+import { hosted } from './http'
 import { useEffect, useRef, useState } from 'react'
 import type { translate } from './i18n'
 import './recordings.css'
@@ -19,7 +20,13 @@ function valid(r?: Recording): r is Recording {
     && typeof r.reused === 'boolean' && Number.isSafeInteger(r.size) && r.size > 0
 }
 
-function Player({ src, name, fail }: { src: string, name: string, fail: () => void }) {
+/** 只接受桌面授权接口签发的本地播放路径。 */
+export function validStream(stream: unknown): stream is string {
+  return typeof stream === 'string' && /^\/recordings\/[a-zA-Z0-9]{20,64}\.(wav|mp3|m4a)$/u.test(stream)
+}
+
+/** 播放一条本地录音，组件卸载时立即停止。 */
+export function Player({ src, name, fail }: { src: string, name: string, fail: () => void }) {
   const ref = useRef<HTMLAudioElement>(null)
   useEffect(() => {
     const audio = ref.current
@@ -98,7 +105,7 @@ export function Recordings({ access, token, lock, t }: Props) {
     try {
       const { code, stream } = await access.PlayRecording(token, id)
       if (code === 'locked') return lock()
-      if (code === 'ok' && typeof stream === 'string' && /^\/recordings\/[a-zA-Z0-9]{20,64}\.(wav|mp3|m4a)$/u.test(stream)) {
+      if (code === 'ok' && validStream(stream)) {
         setTrack({ id, src: stream })
         return
       }
@@ -110,10 +117,10 @@ export function Recordings({ access, token, lock, t }: Props) {
 
   return (
     <section className="recordings">
-      <div className="photo-picker">
+      {!hosted && <div className="photo-picker">
         <p>{t('recordingHelp')}</p>
         {items && <button className="primary" disabled={busy} onClick={choose}>{t(busy ? 'working' : 'chooseRecording')}</button>}
-      </div>
+      </div>}
       {notice && <p role="status">{t(notice)}</p>}
       {error && <p role="alert">{t(error)}</p>}
       {!items && (error

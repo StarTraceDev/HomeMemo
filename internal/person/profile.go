@@ -23,16 +23,18 @@ var (
 
 // Profile 通过稳定 ID 标识人物。仅新建时 ID 为空且 Revision 为零。
 type Profile struct {
-	ID         string   `json:"id"`
-	Revision   int      `json:"revision"`
-	Name       string   `json:"name"`
-	Aliases    []string `json:"aliases"`
-	Birth      string   `json:"birth"`
-	Death      string   `json:"death"`
-	BirthPlace string   `json:"birthPlace"`
-	DeathPlace string   `json:"deathPlace"`
-	Bio        string   `json:"bio"`
-	Notes      string   `json:"notes"`
+	Homes      []Home            `json:"homes,omitempty"`
+	Portraits  map[string]string `json:"portraits,omitempty"`
+	ID         string            `json:"id"`
+	Revision   int               `json:"revision"`
+	Name       string            `json:"name"`
+	Aliases    []string          `json:"aliases"`
+	Birth      string            `json:"birth"`
+	Death      string            `json:"death"`
+	BirthPlace string            `json:"birthPlace"`
+	DeathPlace string            `json:"deathPlace"`
+	Bio        string            `json:"bio"`
+	Notes      string            `json:"notes"`
 }
 
 // Date 保留原文和实际精度，缺失的月日不参与推算。
@@ -146,4 +148,10 @@ func reversed(birth, death Date) bool {
 		return birth.Original[:n] > death.Original[:n]
 	}
 	return false
+}
+
+// ParseDate 解析单个历史日期，保留原文与真实精度，未知日期不补月日。
+func ParseDate(text string) (Date, error) {
+	d, _, err := datePair(strings.TrimSpace(text), "")
+	return d, err
 }

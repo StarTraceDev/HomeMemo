@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/StarTraceDev/HomeMemo/internal/audience"
 	"github.com/StarTraceDev/HomeMemo/internal/person"
 	"github.com/google/uuid"
 	"github.com/mattn/go-sqlite3"
@@ -34,8 +35,13 @@ func (d *DB) Relationships(ctx context.Context, archive, focus string) ([]person
 	return result, nil
 }
 
-// SaveRelationship 只在引用、版本和祖先链全部有效时提交关系，不修改账号或权限。
+// SaveRelationship 只在引用、版本和祖先链全部有效时提交关系，不自动扩大权限。
 func (d *DB) SaveRelationship(ctx context.Context, archive string, r person.Relationship) (person.Relationship, error) {
+	return d.ConfirmRelationship(ctx, archive, r, nil)
+}
+
+// ConfirmRelationship 只在撤销清单与已确认内容一致时提交。
+func (d *DB) ConfirmRelationship(ctx context.Context, archive string, r person.Relationship, confirmed []audience.Loss) (person.Relationship, error) {
 	var empty person.Relationship
 	start, end, err := r.Normalize()
 	if err != nil {
@@ -56,6 +62,10 @@ func (d *DB) SaveRelationship(ctx context.Context, archive string, r person.Rela
 		return empty, err
 	}
 	defer tx.Rollback()
+	before, err := grants(ctx, tx)
+	if err != nil {
+		return empty, err
+	}
 	var parent bool
 	if r.ID == "" && r.Revision == 0 {
 		r.ID = uuid.NewString()
@@ -98,6 +108,12 @@ func (d *DB) SaveRelationship(ctx context.Context, archive string, r person.Rela
 		if cycle {
 			return empty, person.ErrCycle
 		}
+	}
+	if err := pruneAudience(ctx, tx, archive); err != nil {
+		return empty, err
+	}
+	if err := reviewLosses(ctx, tx, before, confirmed); err != nil {
+		return empty, err
 	}
 	if err := tx.Commit(); err != nil {
 		return empty, err

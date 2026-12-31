@@ -59,7 +59,7 @@ func TestOpenReopen(t *testing.T) {
 		if scalar(t, db.sql, "PRAGMA journal_mode") != "wal" || scalar(t, db.sql, "SELECT id FROM archive") != f.ID {
 			t.Fatal("wrong archive or journal")
 		}
-		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "6" {
+		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "14" {
 			t.Fatal("unexpected migration history")
 		}
 		db.sql.SetMaxIdleConns(0)

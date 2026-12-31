@@ -1,3 +1,4 @@
+import { hosted } from './http'
 import { useLayoutEffect, useState } from 'react'
 import { AccessPanel } from './AccessPanel'
 import { languageFor, translate } from './i18n'
@@ -54,7 +55,9 @@ export function App() {
   const [language, setLanguage] = useState(() => languageFor(readPreference('homememo.language')))
   const [dark, setDark] = useState(() => readPreference('homememo.theme') === 'dark')
   const nextLanguage = language === 'en' ? 'zh-Hans' : 'en'
-  const desktop = !!(window.go || window.wails || location.hostname === 'wails.localhost' || location.protocol === 'wails:')
+  const desktop = hosted || !!(window.go || window.wails || location.hostname === 'wails.localhost' || location.protocol === 'wails:')
+  const native = desktop && !hosted
+  const mac = native && navigator.userAgent.includes('Macintosh')
   const theme = dark ? 'dark' : 'light'
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key)
 
@@ -72,7 +75,7 @@ export function App() {
 
   return (
     <>
-      <header>
+      <header className={native ? (mac ? 'app-bar mac-bar' : 'app-bar') : undefined}>
         <div className="brand"><img src="/homememo.svg" width="32" height="32" alt="" />HomeMemo</div>
         <div className="controls">
           <button lang={nextLanguage} onClick={() => setLanguage(nextLanguage)}>
@@ -93,7 +96,7 @@ export function App() {
       </main>
       <footer>
         <strong>{t('preview')}</strong>
-        <span>{t(desktop ? 'localNote' : 'note')}</span>
+        <span>{t(hosted ? 'hostedNote' : desktop ? 'localNote' : 'note')}</span>
       </footer>
     </>
   )

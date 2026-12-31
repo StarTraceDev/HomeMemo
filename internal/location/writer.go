@@ -16,10 +16,11 @@ var ErrUnconfigured = errors.New("data folder is not configured")
 
 // Writer holds the operating system lock until Close or process exit.
 type Writer struct {
-	folder Folder
-	file   *os.File
-	once   sync.Once
-	err    error
+	settings string
+	folder   Folder
+	file     *os.File
+	once     sync.Once
+	err      error
 }
 
 // Folder verifies that the current path still refers to the locked folder.
@@ -57,7 +58,11 @@ func Acquire(settings string) (*Writer, error) {
 	if f.ID == "" {
 		return nil, ErrUnconfigured
 	}
-	return acquireFolder(f)
+	w, err := acquireFolder(f)
+	if err == nil {
+		w.settings = settings
+	}
+	return w, err
 }
 
 func acquireFolder(f Folder) (*Writer, error) {

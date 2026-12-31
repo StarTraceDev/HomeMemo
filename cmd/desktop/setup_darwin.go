@@ -6,6 +6,7 @@ package main
 #include <stdlib.h>
 int showSetup(const char *, const char *, const char *, const char *);
 char *chooseDirectory(const char *);
+char *storagePanel(const char *, int);
 int readOnlyMount(unsigned);
 int installExclusive(const char *, const char *);
 */
@@ -268,4 +269,19 @@ func finishInstall(stage, target string) error {
 		return err
 	}
 	return nil
+}
+
+func settingsWindow(_ context.Context, path string, english bool) (string, error) {
+	name := C.CString(path)
+	defer C.free(unsafe.Pointer(name))
+	var language C.int
+	if english {
+		language = 1
+	}
+	chosen := C.storagePanel(name, language)
+	if chosen == nil {
+		return "", nil
+	}
+	defer C.free(unsafe.Pointer(chosen))
+	return C.GoString(chosen), nil
 }

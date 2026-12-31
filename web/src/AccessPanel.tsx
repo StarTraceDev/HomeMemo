@@ -1,9 +1,13 @@
+import { hosted, httpAccess } from './http'
+import { Shared } from './Stories'
+import { Preflight } from './Preflight'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { People, type ProfileAccess } from './People'
 import type { translate } from './i18n'
 
 type Reply = { code: string, token?: string, archive?: string }
-type Access = ProfileAccess & {
+/** 桌面和本机服务共用的交互接口。 */
+export type Access = ProfileAccess & {
   Begin(): Promise<Reply>
   Create(password: string, confirmation: string): Promise<Reply>
   Unlock(password: string): Promise<Reply>
@@ -18,19 +22,25 @@ declare global {
   }
 }
 
+const browser = hosted ? httpAccess() : undefined
+
 type Phase = 'starting' | 'setup' | 'locked' | 'open' | 'failed'
 type Message = 'invalid' | 'mismatch' | 'denied' | 'wait' | 'exists' | 'unavailable' | 'lockFailed'
 type Text = (key: Parameters<typeof translate>[1]) => string
 
 /** 桌面管理员入口。只有 Go 确认会话后才能显示档案，页面重载时重新验证。 */
 export function AccessPanel({ t }: { t: Text }) {
+  const [moved, setMoved] = useState(false)
+  const [restored, setRestored] = useState(false)
+  const [checking, check] = useState(false)
+  const [member, asMember] = useState(false)
   const [phase, setPhase] = useState<Phase>('starting')
   const [message, setMessage] = useState<Message>()
   const [busy, setBusy] = useState(false)
   const [session, setSession] = useState<{ archive: string, token: string }>()
   const password = useRef<HTMLInputElement>(null)
   const confirmation = useRef<HTMLInputElement>(null)
-  const access = window.go?.main?.Access
+  const access = browser ?? window.go?.main?.Access
 
   useEffect(() => {
     if (phase !== 'starting') return
@@ -65,13 +75,16 @@ export function AccessPanel({ t }: { t: Text }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !access || !password.current) return
+    setMoved(false)
+    setRestored(false)
+    const login = String(new FormData(event.currentTarget).get('login') ?? '')
     const value = password.current.value
     const repeat = confirmation.current?.value ?? ''
     event.currentTarget.reset()
     setBusy(true)
     setMessage(undefined)
     try {
-      const reply = phase === 'setup' ? await access.Create(value, repeat) : await access.Unlock(value)
+      const reply = phase === 'setup' ? await access.Create(value, repeat) : member ? await access.UnlockMember(login, value) : await access.Unlock(value)
       switch (reply.code) {
         case 'exists':
           setPhase('locked')
@@ -85,6 +98,11 @@ export function AccessPanel({ t }: { t: Text }) {
           return
         case 'ok': {
           if (!reply.token) break
+          if (member) {
+            setSession({ archive: '', token: reply.token })
+            setPhase('open')
+            return
+          }
           const view = await access.Archive(reply.token)
           if (view.code !== 'ok' || !view.archive || !/^[a-f0-9]{32}$/.test(view.archive)) break
           setSession({ archive: view.archive, token: reply.token })
@@ -106,6 +124,7 @@ export function AccessPanel({ t }: { t: Text }) {
   const lock = useCallback(async () => {
     // 立即移除受保护视图。只有后台确认撤销后才显示解锁表单。
     setSession(undefined)
+    asMember(false)
     setPhase('failed')
     setBusy(true)
     try {
@@ -118,11 +137,22 @@ export function AccessPanel({ t }: { t: Text }) {
     }
   }, [access])
 
+  useEffect(() => {
+    if (!hosted || !session) return
+    const timer = window.setTimeout(() => void lock(), 30 * 60 * 1000)
+    return () => window.clearTimeout(timer)
+  }, [session, lock])
+
   if (phase === 'open' && access && session) {
-    return <People access={access} {...session} lock={lock} t={t} />
+    if (member) return <Shared token={session.token} access={access} t={t} lock={lock} />
+    return <People relocated={() => { setMoved(true); void lock() }} access={access} {...session} lock={lock} t={t} />
   }
 
   const setup = phase === 'setup'
+  if (setup && checking && access) return <section className="access">
+    <Preflight access={access} token="" t={t}
+      restored={() => { check(false); setMessage(undefined); setRestored(true); setPhase('locked') }} close={() => check(false)} lock={() => { check(false); setPhase('starting') }} />
+  </section>
   return (
     <section className="access" aria-busy={busy}>
       {phase === 'starting' || (phase === 'failed' && busy) ? (
@@ -135,10 +165,13 @@ export function AccessPanel({ t }: { t: Text }) {
           </button>
         </>
       ) : (
-        <form key={phase} onSubmit={submit}>
+        <form key={member ? 'member' : phase} onSubmit={submit}>
           <h2>{t(setup ? 'create' : 'unlock')}</h2>
+          {moved && <p role="status">{t('storageChanged')}</p>}
+          {restored && <p role="status">{t('restoreDone')}</p>}
           {setup && <p id="guidance">{t('guidance')}</p>}
-          <label htmlFor="password">{t('password')}</label>
+          {member && <label>{t('memberLogin')}<input name="login" required autoComplete="username" /></label>}
+          <label htmlFor="password">{t(member ? 'memberPassword' : 'password')}</label>
           <input id="password" ref={password} type="password" required autoFocus readOnly={busy}
             aria-describedby={setup ? 'guidance' : undefined}
             autoComplete={setup ? 'new-password' : 'current-password'} />
@@ -153,6 +186,10 @@ export function AccessPanel({ t }: { t: Text }) {
           <button className="primary" disabled={busy}>
             {t(busy ? 'working' : setup ? 'createAndOpen' : 'unlock')}
           </button>
+          {!setup && <button type="button" className="outline" disabled={busy} onClick={() => {
+            asMember(!member); setMessage(undefined); setRestored(false)
+          }}>{t(member ? 'adminSignIn' : 'memberSignIn')}</button>}
+          {setup && <button type="button" className="outline" disabled={busy} onClick={() => check(true)}>{t('inspectBackup')}</button>}
         </form>
       )}
     </section>

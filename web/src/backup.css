@@ -1,0 +1,13 @@
+.backup { max-width: 42rem; margin-inline: auto; line-height: 1.65; }
+.backup fieldset { margin: 1.4rem 0; padding: 0; border: 0; min-width: 0; }
+.backup input[type=password], .backup textarea {
+  display: block; width: 100%; background: var(--surface); color: var(--ink);
+  padding: .8rem; border-radius: .6rem; border: 1px solid var(--border);
+  font-size: 1rem; margin: .6rem 0 1rem;
+}
+.backup textarea { resize: vertical; word-break: break-all; }
+.backup .consent { display: flex; gap: .7rem; margin: 1rem 0; }
+.backup .consent input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--accent); }
+.backup [role=status] { background: var(--hill); padding: 1rem; border-radius: .6rem; }
+.preflight input[type=password] { margin-bottom: 1rem; }
+.preflight .outline, .access .outline { margin-top: 1rem; }

@@ -2,20 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { translate } from './i18n'
 import './relationships.css'
 
-const roles = {
-  parent: ['parentRole', 'childRole'],
-  biological: ['biologicalParent', 'biologicalChild'],
-  adoptive: ['adoptiveParent', 'adoptiveChild'],
-  step: ['stepParent', 'stepChild'],
-  foster: ['fosterParent', 'fosterChild'],
-  spouse: ['spouse'],
-  formerSpouse: ['formerSpouse'],
-  sibling: ['sibling'],
-  halfSibling: ['halfSibling'],
-  unknown: ['unknownLink'],
-} as const
+import { roles, type Kind } from './kinship'
 
-type Kind = keyof typeof roles
 type Link = {
   id: string
   revision: number
@@ -31,10 +19,14 @@ type Text = (key: Parameters<typeof translate>[1]) => string
 type Issue = 'missingPerson' | 'badRelationship' | 'badPeriod' | 'selfLink' | 'ancestorCycle'
   | 'duplicateLink' | 'conflict' | 'saveError'
 
+type Loss = { person: string, kind: 'story' | 'asset' | 'branch' | 'home' | 'address', id: string }
+type Result = { code: string, relationship?: Link, losses?: Loss[] }
+
 /** 桌面关系接口，查询和写入均需当前会话。 */
 export type RelationshipAccess = {
   Relationships(token: string, focus: string): Promise<{ code: string, relationships?: Link[] }>
-  SaveRelationship(token: string, input: Link): Promise<{ code: string, relationship?: Link }>
+  SaveRelationship(token: string, input: Link): Promise<Result>
+  ConfirmRelationship(token: string, input: Link, losses: Loss[]): Promise<Result>
 }
 type Props = {
   access: RelationshipAccess
@@ -65,9 +57,9 @@ function identify(p: Person) {
   return [p.name, p.aliases[0], p.id.slice(0, 8)].filter(Boolean).join(' · ')
 }
 
-function LinkEditor({ focus, people, t, initial, busy, error, save, cancel }: {
+function LinkEditor({ focus, people, t, initial, busy, error, save, cancel, losses, clear }: {
   focus: string, people: Person[], t: Text, initial?: Link, busy: boolean,
-  error?: Issue, save: (link: Link) => void, cancel: () => void,
+  losses?: Loss[], clear: () => void, error?: Issue, save: (link: Link) => void, cancel: () => void,
 }) {
   const [kind, setKind] = useState<Kind>(initial?.kind ?? 'parent')
   const directed = roles[kind].length === 2
@@ -87,7 +79,7 @@ function LinkEditor({ focus, people, t, initial, busy, error, save, cancel }: {
   }
 
   return (
-    <form className="link-editor" onSubmit={submit} autoComplete="off">
+    <form className="link-editor" onChange={clear} onSubmit={submit} autoComplete="off">
       <fieldset disabled={busy}>
         <label>{t('relative')}
           <select name="relative" defaultValue={initial ? otherID(initial, focus) : ''} required autoFocus>
@@ -123,10 +115,17 @@ function LinkEditor({ focus, people, t, initial, busy, error, save, cancel }: {
       </fieldset>
       <p id="period-help">{t('periodHelp')}</p>
       <p>{t('noGrant')}</p>
+      {losses && <div role="alert">
+        <strong>{t('reviewLoss')}</strong>
+        <ul>{losses.map(l => {
+          const p = people.find(person => person.id === l.person)
+          return <li key={l.person + l.kind + l.id}>{p ? identify(p) : l.person.slice(0, 8)} · {t(l.kind === 'home' ? 'homes' : l.kind === 'address' ? 'exactAddress' : l.kind === 'branch' ? 'manageBranch' : l.kind === 'story' ? 'stories' : 'lostMedia')} · {l.id.slice(0, 8)}</li>
+        })}</ul>
+      </div>}
       {error && <p role="alert">{t(error)}</p>}
       <div className="actions">
         <button type="button" disabled={busy} onClick={cancel}>{t('cancel')}</button>
-        <button className="primary" disabled={busy}>{t(busy ? 'working' : 'saveLink')}</button>
+        <button className="primary" disabled={busy}>{t(busy ? 'working' : losses ? 'confirmLoss' : 'saveLink')}</button>
       </div>
     </form>
   )
@@ -134,6 +133,7 @@ function LinkEditor({ focus, people, t, initial, busy, error, save, cancel }: {
 
 /** 展示选中人物的直接亲属。切换人物时按人物 ID 重建，避免旧请求更新另一份档案。 */
 export function Relationships({ access, focus, people, token, lock, t }: Props) {
+  const [losses, review] = useState<Loss[]>()
   const [links, setLinks] = useState<Link[]>()
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -173,6 +173,7 @@ export function Relationships({ access, focus, people, token, lock, t }: Props) 
     if (!link && error === 'conflict') reload()
     setSaved(false)
     setError(undefined)
+    review(undefined)
     setEditor(link)
   }
 
@@ -180,7 +181,12 @@ export function Relationships({ access, focus, people, token, lock, t }: Props) 
     setBusy(true)
     setError(undefined)
     try {
-      const result = await access.SaveRelationship(token, input)
+      const result = losses ? await access.ConfirmRelationship(token, input, losses) : await access.SaveRelationship(token, input)
+      if (result.code === 'reviewLoss' && Array.isArray(result.losses) && result.losses.length) {
+        review(result.losses)
+        return
+      }
+      review(undefined)
       if (result.code === 'locked') return lock()
       const r = result.relationship
       if (result.code === 'ok' && valid(r, focus, people) && (!input.id || input.id === r.id)) {
@@ -221,7 +227,7 @@ export function Relationships({ access, focus, people, token, lock, t }: Props) 
       ) : !links ? (
         <p role="status">{t('working')}</p>
       ) : editor ? (
-        <LinkEditor initial={editor === 'new' ? undefined : editor} {...{ focus, people, t, busy, error, save }}
+        <LinkEditor initial={editor === 'new' ? undefined : editor} {...{ focus, people, t, busy, error, save, losses }} clear={() => review(undefined)}
           cancel={() => edit()} />
       ) : (
         <>

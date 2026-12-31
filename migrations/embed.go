@@ -21,5 +21,31 @@ var photo string
 //go:embed 006_recording.sql
 var recording string
 
+//go:embed 007_story.sql
+var story string
+
+//go:embed 008_snapshot.sql
+var snapshot string
+
+//go:embed 009_audience.sql
+var audience string
+
+//go:embed 010_branch.sql
+var branch string
+
+//go:embed 011_portrait.sql
+var portrait string
+
+//go:embed 012_residence.sql
+var residence string
+
+//go:embed 013_tags.sql
+var tags string
+
+//go:embed 014_video.sql
+var video string
+
 // SQL returns the migration scripts in order, starting with schema version 1.
-func SQL() []string { return []string{archive, account, person, relationship, photo, recording} }
+func SQL() []string {
+	return []string{archive, account, person, relationship, photo, recording, story, snapshot, audience, branch, portrait, residence, tags, video}
+}

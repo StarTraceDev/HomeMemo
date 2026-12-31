@@ -1,11 +1,24 @@
+import { HomeEditor, Homes, validHomes, type Home } from './Homes'
+import { Portraits, validPortraits, type PortraitSet } from './Portraits'
+import { Sidebar, type View } from './Sidebar'
+import { Family } from './Family'
+import { hosted } from './http'
+import { Audience, type AudienceAccess } from './Audience'
+import { Backup, type BackupAccess } from './Backup'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { translate } from './i18n'
 import './people.css'
 import { Recordings, type RecordingAccess } from './Recordings'
+import { Videos, type VideoAccess } from './Videos'
+import { Stories, type StoryAccess } from './Stories'
+import { TimelineView, type TimelineAccess } from './Timeline'
 import { Photos, type PhotoAccess } from './Photos'
 import { Relationships, type RelationshipAccess } from './Relationships'
 
-type Profile = {
+/** 已获准读取的人物档案。 */
+export type Profile = {
+  homes?: Home[]
+  portraits?: PortraitSet
   id: string
   revision: number
   name: string
@@ -22,7 +35,8 @@ type Message = 'badName' | 'badFields' | 'badDate' | 'conflict' | 'saveError'
 type Text = (key: Parameters<typeof translate>[1]) => string
 
 /** 本机人物接口，每次操作都须传入当前窗口的会话。 */
-export type ProfileAccess = PhotoAccess & RecordingAccess & RelationshipAccess & {
+export type ProfileAccess = AudienceAccess & BackupAccess & StoryAccess & PhotoAccess & RecordingAccess & VideoAccess & RelationshipAccess & TimelineAccess & {
+  Settings?(token: string, english: boolean): Promise<{ code: string }>
   People(token: string): Promise<{ code: string, people?: Profile[] }>
   SavePerson(token: string, profile: Profile): Promise<{ code: string, person?: Profile }>
 }
@@ -30,6 +44,7 @@ export type ProfileAccess = PhotoAccess & RecordingAccess & RelationshipAccess &
 type Props = {
   access: ProfileAccess
   token: string
+  relocated(): void
   archive: string
   lock: () => void
   t: Text
@@ -40,21 +55,26 @@ const fields = ['name', 'birth', 'birthPlace', 'death', 'deathPlace', 'bio', 'no
 function valid(p: Profile | undefined): p is Profile {
   return !!p && typeof p.id === 'string' && /^[a-f0-9-]{36}$/.test(p.id)
     && Number.isSafeInteger(p.revision) && p.revision > 0
+    && (p.homes === undefined || validHomes(p.homes))
+    && (p.portraits === undefined || validPortraits(p.portraits))
     && fields.every(key => typeof p[key] === 'string')
     && Array.isArray(p.aliases) && p.aliases.every(name => typeof name === 'string')
 }
 
-function Editor({ current, t, cancel, submit, busy, error }: {
+function Editor({ current, t, cancel, submit, busy, error, access, token, lock }: {
+  access: ProfileAccess, token: string, lock(): void,
   current?: Profile, t: Text, cancel: () => void, submit: (data: Profile) => void,
   busy: boolean, error?: Message,
 }) {
+  const [homes, setHomes] = useState<Home[]>(current?.homes ?? [])
+  const [portraits, setPortraits] = useState<PortraitSet>(current?.portraits ?? {})
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
     const data = new FormData(event.currentTarget)
     const value = (key: string) => String(data.get(key) ?? '')
     submit({
-      id: current?.id ?? '', revision: current?.revision ?? 0,
+      homes, portraits, id: current?.id ?? '', revision: current?.revision ?? 0,
       name: value('name'), aliases: value('aliases').split(/\r?\n/).filter(s => s.trim()),
       birth: value('birth'), death: value('death'),
       birthPlace: value('birthPlace'), deathPlace: value('deathPlace'),
@@ -84,6 +104,8 @@ function Editor({ current, t, cancel, submit, busy, error }: {
             <textarea name={key} rows={3} defaultValue={current?.[key]} />
           </label>
         ))}
+        <Portraits {...{ access, token, lock, t }} value={portraits} change={setPortraits} />
+        <HomeEditor {...{ access, token, lock, t, homes }} change={setHomes} />
       </fieldset>
       {error && <p role="alert">{t(error)}</p>}
       <div className="actions">
@@ -115,8 +137,25 @@ function Details({ profile, t, edit, children }: { profile: Profile, t: Text, ed
 }
 
 /** 解锁后的本机人物目录。锁定时整个目录和未保存的表单随会话一起卸载。 */
-export function People({ access, token, archive, lock, t }: Props) {
-  const [view, setView] = useState<'photos' | 'recordings' | 'people'>('people')
+export function People({ access, token, archive, lock, t, relocated }: Props) {
+  const [settings, setSettings] = useState<'working' | 'occupied' | 'insideArchive' | 'storageError' | 'backupBusy' | 'importBusy'>()
+  async function openSettings() {
+    if (!access.Settings || settings === 'working') return
+    setSettings('working')
+    try {
+      const { code } = await access.Settings(token, document.documentElement.lang === 'en')
+      if (code === 'ok') return relocated()
+      if (code === 'locked') return lock()
+      if (code === 'cancelled') return setSettings(undefined)
+      if (code === 'occupied' || code === 'insideArchive' || code === 'backupBusy' || code === 'importBusy') return setSettings(code)
+    } catch { /* 原生窗口无法打开时保留当前页面。 */ }
+    setSettings('storageError')
+  }
+  const [life, showLife] = useState(false)
+  const [view, setView] = useState<View>('people')
+  const [storyFocus, setStoryFocus] = useState('')
+  const [owner, bind] = useState('')
+  const [writing, setWriting] = useState(false)
   const [people, setPeople] = useState<Profile[]>()
   const [selected, setSelected] = useState('')
   const [editor, setEditor] = useState<'add' | 'edit'>()
@@ -135,8 +174,16 @@ export function People({ access, token, archive, lock, t }: Props) {
         if (stopped) return
         if (result.code === 'locked') return lock()
         if (result.code === 'ok' && Array.isArray(result.people) && result.people.every(valid)) {
-          setPeople(result.people)
-          setSelected(result.people[0]?.id ?? '')
+          const list = result.people
+          // 目录可以独立使用，权限预览暂不可用时不猜测本人身份。
+          const d = list.length && access.Audiences ? await access.Audiences(token).catch(() => undefined) : undefined
+          if (stopped) return
+          if (d?.code === 'locked') return lock()
+          const me = list.find(p => p.id === d?.directory?.owner)?.id ?? ''
+          bind(me)
+          setPeople(list)
+          setSelected(me || list[0]?.id || '')
+          if (me && !attempt) setView('family')
           return
         }
       } catch {
@@ -192,67 +239,85 @@ export function People({ access, token, archive, lock, t }: Props) {
   }
 
   return (
-    <section className="directory">
-      <div className="directory-top">
-        <div>
-          <h1>{t(view)}</h1>
-          <small>{t('admin')} · {t('identifier')} <code>{archive.slice(0, 8)}</code></small>
-        </div>
-        <div className="directory-tools">
-          {!editor && (['people', 'photos', 'recordings'] as const).map(tab => tab !== view && (
-            <button key={tab} className="outline" onClick={() => setView(tab)}>{t(tab)}</button>
-          ))}
-          <button className="outline" onClick={lock}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
-            </svg>
-            {t('lock')}
-          </button>
-        </div>
-      </div>
-      {view === 'recordings' && <Recordings access={access} token={token} t={t} lock={lock} />}
-      {view === 'photos' && <Photos access={access} token={token} t={t} lock={lock} />}
-      <div hidden={view !== 'people'}>
-      {failed ? (
-        <div className="directory-empty"><p role="alert">{t('unavailable')}</p>
-          <button className="primary" onClick={reload}>{t('retry')}</button>
-        </div>
-      ) : !people ? (
-        <p role="status">{t('working')}</p>
-      ) : editor ? (
-        <Editor current={editor === 'edit' ? current : undefined} t={t} busy={busy}
-          submit={save} cancel={() => changeEditor()} error={error} />
-      ) : people.length === 0 ? (
-        <div className="directory-empty">
-          <h2>{t('emptyPeople')}</h2>
-          <p>{t('peopleHint')}</p>
-          <button className="primary" onClick={() => changeEditor('add')}>{t('addPerson')}</button>
-        </div>
-      ) : (
-        <div className="profile-grid">
-          <nav aria-label={t('people')}>
-            <button className="primary" onClick={() => changeEditor('add')}>{t('addPerson')}</button>
-            <div className="profile-list">
-              {people.map(p => (
-                <button key={p.id} aria-pressed={selected === p.id} onClick={() => { setSaved(false); setSelected(p.id) }}>
-                  <strong>{p.name}</strong>
-                  <small>{p.aliases[0] || p.birth || t('unknown')} · <code>{p.id.slice(0, 8)}</code></small>
-                </button>
-              ))}
-            </div>
-          </nav>
+    <div className="archive-shell">
+      {settings === 'working' && <div className="storage-progress" role="status">{t('storageBusy')}</div>}
+      <Sidebar settings={!hosted && access.Settings ? openSettings : undefined} view={view} navigate={next => { setSettings(undefined); showLife(false); setStoryFocus(''); setView(next) }} disabled={!!editor || writing || settings === 'working'}
+        hasPeople={!!people?.length} hosted={hosted} t={t} />
+      <section className="directory" inert={settings === 'working'}>
+        {settings && settings !== 'working' && <p role="alert">{t(settings)}</p>}
+        <div className="directory-top">
           <div>
-            {saved && <p role="status">{t('saved')}</p>}
-            {current && (
-              <Details profile={current} t={t} edit={() => changeEditor('edit')}>
-                <Relationships key={current.id} focus={current.id} people={people}
-                  access={access} token={token} lock={lock} t={t} />
-              </Details>
-            )}
+            <h1>{t(view)}</h1>
+            <small>{t('admin')} · {t('identifier')} <code>{archive.slice(0, 8)}</code></small>
+          </div>
+          <div className="directory-tools">
+            <button className="outline" onClick={lock}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+              </svg>
+              {t('lock')}
+            </button>
           </div>
         </div>
-      )}
-      </div>
-    </section>
+        {view === 'family' && people && current && <Family {...{ life, showLife, people, owner, access, token, lock, t }} initial={current.id}
+          profile={id => { setSelected(id); setSaved(false); setView('people') }} />}
+        {view === 'audience' && (people
+          ? <Audience access={access} token={token} t={t} lock={lock} people={people} onOwner={bind} />
+          : failed ? <button onClick={reload}>{t('retry')}</button> : <p>{t('working')}</p>)}
+        {view === 'backup' && <Backup access={access} token={token} t={t} lock={lock} writing={setWriting} />}
+        {view === 'timeline' && <TimelineView access={access} token={token} t={t} lock={lock} people={people ?? []}
+          openStory={id => { setStoryFocus(id); setView('stories') }}
+          openPerson={id => { setSelected(id); setSaved(false); setView('people') }} />}
+        {view === 'stories' && (people
+          ? <Stories access={access} token={token} t={t} lock={lock} people={people} writing={setWriting} focus={storyFocus} />
+          : failed ? <button onClick={reload}>{t('retry')}</button> : <p role="status">{t('working')}</p>)}
+        {view === 'videos' && <Videos access={access} token={token} t={t} lock={lock} />}
+        {view === 'recordings' && <Recordings access={access} token={token} t={t} lock={lock} />}
+        {view === 'photos' && <Photos access={access} token={token} t={t} lock={lock} />}
+        <div hidden={view !== 'people'}>
+        {failed ? (
+          <div className="directory-empty"><p role="alert">{t('unavailable')}</p>
+            <button className="primary" onClick={reload}>{t('retry')}</button>
+          </div>
+        ) : !people ? (
+          <p role="status">{t('working')}</p>
+        ) : editor ? (
+          <Editor {...{ access, token, lock }} current={editor === 'edit' ? current : undefined} t={t} busy={busy}
+            submit={save} cancel={() => changeEditor()} error={error} />
+        ) : people.length === 0 ? (
+          <div className="directory-empty">
+            <h2>{t('emptyPeople')}</h2>
+            <p>{t('peopleHint')}</p>
+            <button className="primary" onClick={() => changeEditor('add')}>{t('addPerson')}</button>
+          </div>
+        ) : (
+          <div className="profile-grid">
+            <nav aria-label={t('people')}>
+              <button className="primary" onClick={() => changeEditor('add')}>{t('addPerson')}</button>
+              <div className="profile-list">
+                {people.map(p => (
+                  <button key={p.id} aria-pressed={selected === p.id} onClick={() => { setSaved(false); setSelected(p.id) }}>
+                    <strong>{p.name}</strong>
+                    <small>{p.aliases[0] || p.birth || t('unknown')} · <code>{p.id.slice(0, 8)}</code></small>
+                  </button>
+                ))}
+              </div>
+            </nav>
+            <div>
+              {saved && <p role="status">{t('saved')}</p>}
+              {current && (
+                <Details profile={current} t={t} edit={() => changeEditor('edit')}>
+                  <Portraits key={`portraits-${current.id}`} {...{ access, token, lock, t }} value={current.portraits} />
+                  <Homes key={`homes-${current.id}`} {...{ access, token, lock, t }} homes={current.homes} />
+                  <Relationships key={current.id} focus={current.id} people={people}
+                    access={access} token={token} lock={lock} t={t} />
+                </Details>
+              )}
+            </div>
+          </div>
+        )}
+        </div>
+      </section>
+    </div>
   )
 }

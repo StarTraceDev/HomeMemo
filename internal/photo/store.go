@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/StarTraceDev/HomeMemo/internal/video"
 )
 
 var (
@@ -101,15 +103,20 @@ func (s *Staged) openVerified(ctx context.Context, name string) (*os.File, error
 
 // Prepare 从原生选择器返回的普通文件只读复制，校验落盘字节，再交给解码子进程。
 func Prepare(ctx context.Context, folder, path string) (*Staged, error) {
-	return prepare(ctx, folder, path, false)
+	return prepare(ctx, folder, path, "photo")
 }
 
 // PrepareRecording 复用原件暂存流程，只识别容器，解码失败不丢弃原件。
 func PrepareRecording(ctx context.Context, folder, path string) (*Staged, error) {
-	return prepare(ctx, folder, path, true)
+	return prepare(ctx, folder, path, "audio")
 }
 
-func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, error) {
+// PrepareVideo 复用原件暂存流程，只核对视频容器与大小，元数据由后台任务探测。
+func PrepareVideo(ctx context.Context, folder, path string) (*Staged, error) {
+	return prepare(ctx, folder, path, "video")
+}
+
+func prepare(ctx context.Context, folder, path, kind string) (*Staged, error) {
 	if !filepath.IsAbs(path) {
 		return nil, ErrInvalid
 	}
@@ -120,7 +127,11 @@ func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, err
 	if !info.Mode().IsRegular() || info.Size() == 0 {
 		return nil, ErrInvalid
 	}
-	if info.Size() > maxBytes {
+	limit := int64(maxBytes)
+	if kind == "video" {
+		limit = video.MaxBytes
+	}
+	if info.Size() > limit {
 		return nil, ErrLimit
 	}
 	src, err := os.Open(path)
@@ -191,9 +202,21 @@ func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, err
 		return nil, err
 	}
 	defer input.Close()
-	if audio {
+	if kind == "audio" {
 		s.Format, err = recordingFormat(input, path)
 		if err != nil {
+			return nil, err
+		}
+		ready = true
+		return s, nil
+	}
+	if kind == "video" {
+		var head [64]byte
+		n, err := io.ReadFull(input, head[:])
+		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil, ErrInvalid
+		}
+		if s.Format, err = video.Detect(head[:n], path); err != nil {
 			return nil, err
 		}
 		ready = true
@@ -237,3 +260,11 @@ func (s *Staged) Close() error { return errors.Join(s.root.Remove(s.temp), s.roo
 
 // NoSpace 判断原件写入是否因剩余空间不足而失败。
 func NoSpace(err error) bool { return errors.Is(err, syscall.ENOSPC) || diskFull(err) }
+
+// CheckSpace 预检目标卷的可用字节，预留文件系统开销。
+func CheckSpace(path string, size uint64) error {
+	if size > ^uint64(0)-(1<<20) {
+		return syscall.ENOSPC
+	}
+	return space(path, size)
+}

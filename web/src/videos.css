@@ -1,0 +1,33 @@
+.videos ul { list-style: none; padding: 0; }
+.videos li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+}
+.video-poster {
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 96px;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+  background: var(--hill);
+  color: var(--muted);
+  font-size: .8rem;
+  text-align: center;
+  object-fit: cover;
+}
+.video-poster-empty { padding: 4px; }
+.video-info { display: grid; gap: 6px; flex: 1 1 12rem; min-width: 0; }
+.video-info p { margin: 0; }
+.video-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.video-actions video { width: min(100%, 26rem); max-width: 100%; min-width: 0; border-radius: 10px; background: #000; }
+@media (max-width: 600px) {
+  .videos li { align-items: flex-start; }
+  .video-poster { width: 96px; height: 72px; }
+  .video-actions { flex-basis: 100%; }
+}

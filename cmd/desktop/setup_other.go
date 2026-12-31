@@ -74,3 +74,26 @@ func runDesktop(app *options.App) error {
 	}
 	return err
 }
+
+// Windows 和 Linux 由系统提供独立的设置、目录选择和二次确认窗口。
+func settingsWindow(ctx context.Context, path string, english bool) (string, error) {
+	title, body, prompt, confirm := "设置 · 存储位置", "当前数据文件夹\n"+path+"\n\n要更改存储位置吗？", "选择新位置的上级文件夹", "复制到以下新目录并切换？\n原目录会保留。请使用本机或直连磁盘，避免云同步目录。完成后需重新登录。\n\n"
+	if english {
+		title, body, prompt, confirm = "Settings · Storage", "Current data folder\n"+path+"\n\nChange the storage location?", "Choose a new parent folder", "Copy to this new folder and switch?\nThe old folder will be kept. Use a local or attached drive outside cloud sync. Sign in again after the switch.\n\n"
+	}
+	ask := func(message string) (bool, error) {
+		answer, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: title, Message: message, DefaultButton: "No"})
+		return answer == "Yes", err
+	}
+	if ok, err := ask(body); err != nil || !ok {
+		return "", err
+	}
+	parent, err := runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{Title: prompt, CanCreateDirectories: true})
+	if err != nil || parent == "" {
+		return "", err
+	}
+	if ok, err := ask(confirm + filepath.Join(parent, "HomeMemo Data")); err != nil || !ok {
+		return "", err
+	}
+	return parent, nil
+}

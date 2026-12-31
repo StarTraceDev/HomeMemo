@@ -1,3 +1,4 @@
+import { hosted } from './http'
 import { useEffect, useRef, useState } from 'react'
 import type { translate } from './i18n'
 import './photos.css'
@@ -87,13 +88,13 @@ export function Photos(props: Props) {
 
   return (
     <section className="photos">
-      <div className="photo-picker">
+      {!hosted && <div className="photo-picker">
         <div>
           <h2>{t('importPhoto')}</h2>
           <p>{t('photoHelp')}</p>
         </div>
         {photos && <button className="primary" onClick={choose} disabled={busy}>{t(busy ? 'working' : 'choosePhoto')}</button>}
-      </div>
+      </div>}
       {error && <p role="alert">{t(photos ? error : 'unavailable')}</p>}
       {!photos && error && <button onClick={() => { setError(undefined); setAttempt(n => n + 1) }}>{t('retry')}</button>}
       {!photos && !error && <p role="status">{t('working')}</p>}
@@ -121,7 +122,8 @@ export function Photos(props: Props) {
 // 缩略图逐张请求，避免排队时间耗尽桌面调用的超时。弹窗直接请求大图。
 let thumbnails = Promise.resolve()
 
-function Preview({ photo, token, access, lock, t, open }: Props & { photo: Photo, open?: () => void }) {
+/** 共享照片缩略图和适屏预览，嵌入表单时不触发提交。 */
+export function Preview({ photo, token, access, lock, t, open }: Props & { photo: Pick<Photo, 'id' | 'name'>, open?: () => void }) {
   const [src, setSrc] = useState<string>()
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -153,7 +155,7 @@ function Preview({ photo, token, access, lock, t, open }: Props & { photo: Photo
   if (failed) return (
     <div className="photo-error">
       <span>{t('previewFailed')}</span>
-      <button className="outline" onClick={() => { setSrc(undefined); setFailed(false); setAttempt(n => n + 1) }}>
+      <button type="button" className="outline" onClick={() => { setSrc(undefined); setFailed(false); setAttempt(n => n + 1) }}>
         {t('retry')}
       </button>
     </div>
@@ -162,12 +164,13 @@ function Preview({ photo, token, access, lock, t, open }: Props & { photo: Photo
   const img = <img src={src} alt={large ? photo.name : ''} onError={() => setFailed(true)} />
   if (!open) return img
   return (
-    <button className="photo-thumb" aria-label={t('previewPhoto') + ' ' + photo.name + ' ' + photo.id.slice(0, 8)}
+    <button type="button" className="photo-thumb" aria-label={t('previewPhoto') + ' ' + photo.name + ' ' + photo.id.slice(0, 8)}
       aria-haspopup="dialog" onClick={open}>{img}</button>
   )
 }
 
-function Viewer({ close, ...props }: Props & { photo: Photo, close: () => void }) {
+/** 展示已授权的适屏照片，关闭后恢复触发按钮的焦点。 */
+export function Viewer({ close, ...props }: Props & { photo: Pick<Photo, 'id' | 'name'>, close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
@@ -182,7 +185,7 @@ function Viewer({ close, ...props }: Props & { photo: Photo, close: () => void }
     <dialog className="photo-viewer" ref={ref} aria-labelledby="preview-name" onCancel={event => { event.preventDefault(); close() }}>
       <header>
         <strong id="preview-name"><bdi>{props.photo.name}</bdi></strong>
-        <button className="outline" onClick={() => { ref.current?.close(); close() }}>{props.t('closePreview')}</button>
+        <button type="button" className="outline" onClick={() => { ref.current?.close(); close() }}>{props.t('closePreview')}</button>
       </header>
       <Preview {...props} />
     </dialog>

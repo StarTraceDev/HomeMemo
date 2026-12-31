@@ -144,3 +144,33 @@
   .profile-editor textarea { padding-block: 6px; }
   .profile-editor .actions { margin-top: 12px; }
 }
+
+.portraits { grid-column: 1 / -1; min-width: 0; }
+.portraits h3 { margin: 18px 0 10px; font-size: 1rem; }
+.portraits > small { display: block; margin-bottom: 10px; }
+.portrait-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.portrait-grid > div { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.portrait-grid strong { font-size: .9rem; }
+.portrait-grid :is(.photo-thumb, .photo-wait, .portrait-empty) {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--hill);
+  width: 100%;
+  height: clamp(90px, 14vw, 170px);
+}
+.portrait-grid .photo-thumb img { object-fit: contain; }
+.portrait-grid select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+@media (max-width: 580px) {
+  .profile-editor .portrait-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -53,6 +53,6 @@ func (d *DB) OpenRecording(ctx context.Context, owner, id string) (*os.File, str
 	if err != nil {
 		return nil, "", err
 	}
-	f, err := photo.OpenRecording(ctx, folder.Path, digest, size)
+	f, err := photo.OpenOriginal(ctx, folder.Path, digest, size)
 	return f, format, err
 }
