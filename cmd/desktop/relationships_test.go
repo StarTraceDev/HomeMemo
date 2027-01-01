@@ -1,3 +1,5 @@
+// 亲属关系与生效日期测试。Family links and effective dates tests.
+
 package main
 
 import (

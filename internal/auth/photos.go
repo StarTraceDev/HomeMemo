@@ -1,3 +1,5 @@
+// 照片导入、列表与预览。Photo import, listing and previews.
+
 package auth
 
 import (
@@ -40,16 +42,19 @@ func (s *Service) Photos(ctx context.Context, token string) ([]photo.Record, err
 
 // PhotoPreview 在解码前后检查会话，允许用户在生成预览期间锁定档案。
 func (s *Service) PhotoPreview(ctx context.Context, token, id string, large bool) ([]byte, error) {
-	s.mu.Lock()
-	_, err := s.authorizedArchive(ctx, token)
-	owner := s.accountID
-	s.mu.Unlock()
+	owner, err := s.MediaOwner(ctx, token, id)
 	if err != nil {
 		return nil, err
 	}
 	data, err := s.db.PhotoPreview(ctx, owner, id, large)
-	if _, check := s.Archive(ctx, token); check != nil {
+	if _, check := s.MediaOwner(ctx, token, id); check != nil {
 		return nil, check
 	}
 	return data, err
+}
+
+// CanPreview 重新核验离线条目的授权与存在性。Recheck visibility and existence after reconnection.
+func (s *Service) CanPreview(ctx context.Context, token, id string) bool {
+	owner, err := s.MediaOwner(ctx, token, id)
+	return err == nil && s.db.HasAsset(ctx, owner, id)
 }

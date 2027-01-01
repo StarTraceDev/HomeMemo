@@ -1,3 +1,5 @@
+// 档案位置与目录身份。Archive paths and folder identities.
+
 // Package location records the data folder chosen during local setup.
 package location
 
@@ -109,6 +111,9 @@ func Save(settings, path, expectedID string) (result error) {
 		if err = errors.Join(err, m.Close()); err != nil {
 			return err
 		}
+	}
+	if _, err := os.Lstat(filepath.Join(path, pending)); !errors.Is(err, os.ErrNotExist) {
+		return os.ErrInvalid
 	}
 	writer, err := acquireFolder(f)
 	if err != nil {

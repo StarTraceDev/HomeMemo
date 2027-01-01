@@ -1,3 +1,5 @@
+// SQLite档案打开与完整性检查。SQLite archive startup and integrity checks.
+
 // Package database manages the single SQLite database of a locked local archive.
 package database
 
@@ -28,15 +30,22 @@ var ErrRemote = errors.New("network data folder unsupported")
 
 // DB owns the SQLite pool and its directory lock as a single desktop session.
 type DB struct {
-	sql    *sql.DB
-	writer *location.Writer
-	once   sync.Once
-	err    error
+	sql      *sql.DB
+	writer   *location.Writer
+	exchange sync.Mutex
+	previews sync.RWMutex
+	jobs     videoJobs
+	once     sync.Once
+	err      error
 }
 
 // Close closes SQLite before releasing exclusive ownership of the folder.
 func (d *DB) Close() error {
-	d.once.Do(func() { d.err = errors.Join(d.sql.Close(), d.writer.Close()) })
+	d.once.Do(func() {
+		// 先终止并等待后台转码队列退出，再关闭数据库和目录锁。
+		d.stopVideoJobs()
+		d.err = errors.Join(d.sql.Close(), d.writer.Close())
+	})
 	return d.err
 }
 
@@ -140,6 +149,23 @@ func open(ctx context.Context, w *location.Writer, scripts []string) (result *DB
 			return nil, err
 		}
 		if err := file.Close(); err != nil {
+			return nil, err
+		}
+	}
+	// 独占目录锁已取得，旧进程不再可能继续输出，清理中断时的临时引用。
+	if len(scripts) >= 8 && scripts[7] == migrations.SQL()[7] {
+		if _, err := db.ExecContext(ctx, "DELETE FROM snapshot_item"); err != nil {
+			return nil, err
+		}
+	}
+	if len(scripts) >= 16 {
+		if err := rebuildSearch(ctx, db); err != nil {
+			return nil, err
+		}
+	}
+	// 恢复旧备份后视频任务表为空，按原件补齐排队任务，打开后即可重新生成预览。
+	if len(scripts) >= 14 && scripts[13] == migrations.SQL()[13] {
+		if err := ensureVideoJobs(ctx, db); err != nil {
 			return nil, err
 		}
 	}

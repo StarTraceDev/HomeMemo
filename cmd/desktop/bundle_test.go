@@ -1,5 +1,7 @@
 //go:build production
 
+// 桌面应用构建资源测试。Desktop bundle contents tests.
+
 package main
 
 import (

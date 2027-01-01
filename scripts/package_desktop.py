@@ -55,11 +55,33 @@ def compile_app(binary, system, arch):
         "-o", binary, "./cmd/desktop", env=env)
 
 
+def tool_notices(modules):
+    """保留独立解密工具及其模块的许可，缺失时停止打包。"""
+    return "\n\n".join(name + "\n" + (folder / "LICENSE").read_text(encoding="utf-8")
+                       for name, folder in sorted(modules.items()))
+
+
+def compile_age(binary, system, arch, notices):
+    env = dict(os.environ, GOOS=system, GOARCH=arch, CGO_ENABLED="0")
+    tool = "filippo.io/age/cmd/age"
+    run("go", "build", "-trimpath", "-ldflags", "-s -w", "-o", binary, tool, env=env)
+    template = "{{if .Module}}{{.Module.Path}} {{.Module.Version}}\t{{.Module.Dir}}{{end}}"
+    deps = subprocess.check_output(["go", "list", "-deps", "-f", template, tool],
+                                   cwd=ROOT, env=env, text=True)
+    modules = {"Go": Path(subprocess.check_output(["go", "env", "GOROOT"], text=True).strip())}
+    for line in deps.splitlines():
+        if line:
+            name, folder = line.split("\t", 1)
+            modules[name] = Path(folder)
+    notices.write_text(tool_notices(modules), encoding="utf-8")
+
+
 def mac_info(version):
     return dict(CFBundleIdentifier="dev.startrace.homememo.preview",
                 CFBundleName="HomeMemo", CFBundleExecutable="HomeMemo",
                 CFBundleShortVersionString=version, CFBundleVersion=version,
                 CFBundleIconFile="HomeMemo.icns", CFBundlePackageType="APPL",
+                NSMicrophoneUsageDescription="仅在你点击录制时采集故事讲述。Record a story only when you start recording.",
                 LSMinimumSystemVersion="13.0", NSHighResolutionCapable=True)
 
 
@@ -78,6 +100,9 @@ def macos(work, version):
     run("iconutil", "-c", "icns", "-o", contents / "Resources/HomeMemo.icns", icons)
     for cpu in ("arm64", "amd64"):
         compile_app(work / cpu, "darwin", cpu)
+        compile_age(work / ("age-" + cpu), "darwin", cpu, volume / "age-licenses.txt")
+    run("lipo", "-create", work / "age-arm64", work / "age-amd64", "-output", volume / "age")
+    run("codesign", "--force", "--sign", "-", "--timestamp=none", volume / "age")
     run("lipo", "-create", work / "arm64", work / "amd64", "-output", binary)
     run("lipo", binary, "-verify_arch", "arm64", "x86_64")
     # 原型仅使用本机临时签名，不读取开发者证书或公证凭据。
@@ -105,6 +130,7 @@ def windows(work, version, runtime, digest):
     shutil.copyfile(runtime, bundled)
     check_webview(bundled, digest)
     compile_app(work / "HomeMemo.exe", "windows", "amd64")
+    compile_age(work / "age.exe", "windows", "amd64", work / "age-licenses.txt")
     shutil.copyfile(ROOT / "deploy/windows/setup.nsi", work / "setup.nsi")
     subprocess.run(["makensis", "setup.nsi"], cwd=work, check=True)
     return (work / "HomeMemo-Offline.exe").rename(work / f"HomeMemo-{version}-windows-x64-offline.exe")
@@ -160,6 +186,7 @@ def linux(work, version):
     bundle = work / "HomeMemo"
     repo = bundle / "packages"
     repo.mkdir(parents=True)
+    compile_age(bundle / "age", "linux", "amd64", bundle / "age-licenses.txt")
     run("dpkg-deb", "--root-owner-group", "--build", stage, repo / "homememo.deb")
     run("bash", "deploy/linux/bundle.sh", bundle)
     archive = work / f"HomeMemo-{version}-ubuntu-24.04-x64.tar.gz"

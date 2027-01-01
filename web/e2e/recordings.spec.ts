@@ -1,3 +1,6 @@
+// 录音导入与受控播放测试。Recording import and authorized playback tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('offline recordings retain failed items and allow playback, seeking and locking', async ({ page, context }) => {
@@ -47,7 +50,7 @@ test('offline recordings retain failed items and allow playback, seeking and loc
   await audio.evaluate((a: HTMLAudioElement) => { a.pause(); a.currentTime = 2 })
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.paused && a.currentTime === 2)).toBe(true)
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.getByRole('button', { name: 'English' }).click()
+  await preference(page, 'English')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByRole('button', { name: 'Lock archive' }).click()
   await expect(audio).toHaveCount(0)

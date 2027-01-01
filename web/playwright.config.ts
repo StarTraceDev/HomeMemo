@@ -12,7 +12,7 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
   webServer: {
-    command: 'go run ./cmd/homememo',
+    command: 'go run -tags sqlite_fts5 ./cmd/homememo',
     cwd: '..',
     url: baseURL,
     reuseExistingServer: false,

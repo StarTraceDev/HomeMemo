@@ -1,0 +1,26 @@
+name: homememo
+services:
+  homememo:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    user: "${HOMEMEMO_UID:-1000}:${HOMEMEMO_GID:-1000}"
+    ports:
+      - "127.0.0.1:8787:8787"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+    volumes:
+      - type: bind
+        source: "${HOMEMEMO_DATA:?Set HOMEMEMO_DATA to an existing absolute directory}"
+        target: /store
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/homememo", "-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

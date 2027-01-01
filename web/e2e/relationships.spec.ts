@@ -1,3 +1,6 @@
+// 亲属关系与生效日期测试。Family links and effective dates tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('record an uncertain link, view its inverse, edit and lock offline', async ({ page, context }) => {
@@ -19,8 +22,13 @@ test('record an uncertain link, view its inverse, edit and lock offline', async 
         if (token !== 'test-key') return { code: 'locked' }
         return { code: 'ok', relationships: links.filter(r => [r.fromId, r.toId].includes(id)) }
       },
+      async ConfirmRelationship(token: string, data: Link, losses: {id: string}[]) {
+        if (token !== 'test-key' || losses[0]?.id !== 'abc12345') return { code: 'locked' }
+        return { code: 'ok', relationship: { ...data, revision: data.revision + 1 } }
+      },
       async SaveRelationship(token: string, data: Link) {
         if (token !== 'test-key') return { code: 'locked' }
+        if (data.id) return { code: 'reviewLoss', losses: [{ person: data.toId, kind: 'asset', id: 'abc12345', revision: 1 }] }
         if (failOnce) {
           failOnce = false
           return { code: 'ancestorCycle' }
@@ -43,6 +51,7 @@ test('record an uncertain link, view its inverse, edit and lock offline', async 
   await relative.selectOption({ index: 1 })
   await page.getByLabel('关系类型').selectOption('adoptive')
   await page.getByLabel('亲子方向').selectOption('child')
+  await page.getByRole('button', { name: '约略日期或农历' }).first().click()
   await page.getByLabel('开始日期').fill('约 1990 年')
   const save = page.getByRole('button', { name: '保存关系' })
   await save.click()
@@ -56,11 +65,16 @@ test('record an uncertain link, view its inverse, edit and lock offline', async 
   await expect(row).toContainText('养父母')
   await page.getByRole('button', { name: '修订关系' }).click()
   await page.getByLabel('确认状态').selectOption('confirmed')
-  await page.getByRole('button', { name: 'English' }).click()
+  await preference(page, 'English')
   await page.setViewportSize({ width: 320, height: 640 })
   await expect(page.getByLabel('Start date')).toHaveValue('约 1990 年')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByRole('button', { name: 'Save relationship' }).click()
+  await expect(page.getByRole('alert')).toContainText('abc12345')
+  await page.getByLabel('Start date').fill('1991')
+  await expect(page.getByText('Confirm removal and save')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save relationship' }).click()
+  await page.getByRole('button', { name: 'Confirm removal and save' }).click()
   await expect(row).toHaveCount(1)
   await expect(row).toContainText('Confirmed')
   await page.getByRole('button', { name: 'Lock archive' }).click()

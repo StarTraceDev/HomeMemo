@@ -1,5 +1,7 @@
 //go:build production
 
+// 内嵌界面资源。Embedded interface assets.
+
 // Package web 提供桌面程序内嵌的启动页。
 package web
 

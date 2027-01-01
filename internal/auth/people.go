@@ -1,8 +1,11 @@
+// 人物档案的查询和编辑。Person lookup and editing.
+
 package auth
 
 import (
 	"context"
 
+	"github.com/StarTraceDev/HomeMemo/internal/audience"
 	"github.com/StarTraceDev/HomeMemo/internal/person"
 )
 
@@ -41,11 +44,16 @@ func (s *Service) Relationships(ctx context.Context, token, focus string) ([]per
 
 // SaveRelationship 在本次会话内登记或修订关系，双方均不由此获得访问权限。
 func (s *Service) SaveRelationship(ctx context.Context, token string, r person.Relationship) (person.Relationship, error) {
+	return s.ConfirmRelationship(ctx, token, r, nil)
+}
+
+// ConfirmRelationship 只在撤销清单与已确认内容一致时提交。
+func (s *Service) ConfirmRelationship(ctx context.Context, token string, r person.Relationship, confirmed []audience.Loss) (person.Relationship, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	archive, err := s.authorizedArchive(ctx, token)
 	if err != nil {
 		return person.Relationship{}, err
 	}
-	return s.db.SaveRelationship(ctx, archive, r)
+	return s.db.ConfirmRelationship(ctx, archive, r, confirmed)
 }

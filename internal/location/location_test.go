@@ -1,3 +1,5 @@
+// 档案位置与目录身份测试。Archive paths and folder identities tests.
+
 package location
 
 import (

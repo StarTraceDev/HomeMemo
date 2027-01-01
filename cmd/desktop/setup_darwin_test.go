@@ -1,5 +1,7 @@
 //go:build production
 
+// 安装、目录选择与设置窗口测试。macOS installation, folder selection and preferences tests.
+
 package main
 
 import (

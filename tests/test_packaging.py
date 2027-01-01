@@ -15,6 +15,16 @@ class PackagingTests(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.folder = Path(work.name)
 
+    def test_offline_tool_licenses(self):
+        module = self.folder / "example"
+        module.mkdir()
+        with self.assertRaises(FileNotFoundError):
+            package.tool_notices({"sample v1": module})
+        (module / "LICENSE").write_text("sample license", encoding="utf-8")
+        notices = package.tool_notices({"sample v1": module})
+        self.assertIn("sample v1", notices)
+        self.assertIn("sample license", notices)
+
     def test_reject_missing_or_online_webview(self):
         path = self.folder / "runtime.exe"
         with self.assertRaises(FileNotFoundError):

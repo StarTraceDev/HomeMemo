@@ -1,3 +1,6 @@
+// 登录、锁定与会话入口测试。Sign-in, locking and session access tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('offline setup, protected view, lock and retry by keyboard', async ({ page, context }) => {
@@ -16,6 +19,11 @@ test('offline setup, protected view, lock and retry by keyboard', async ({ page,
         if (password !== confirmation) return { code: 'mismatch' }
         active = true
         return { code: 'ok', token: 'synthetic-session' }
+      },
+      async Recovery(_: string, action: string, value: string) {
+        if (action === 'issue' && value === 'example autumn orchard') return { code: 'ok', recoveryCode: 'SYNTHETIC-OFFLINE-CODE' }
+        if (action === 'activate' && value === 'SYNTHETIC-OFFLINE-CODE') { active = false; return { code: 'ok' } }
+        return { code: 'denied' }
       },
       async Unlock(password: string) {
         active = password === 'example autumn orchard'
@@ -47,9 +55,26 @@ test('offline setup, protected view, lock and retry by keyboard', async ({ page,
   await password.fill('example autumn orchard')
   await confirm.fill('example autumn orchard')
   await page.keyboard.press('Enter')
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await password.fill('example autumn orchard')
+  await click('生成恢复码')
+  await expect(page.getByText('SYNTHETIC-OFFLINE-CODE')).toBeVisible()
+  await click('已保存，开始核对')
+  await expect(page.getByText('SYNTHETIC-OFFLINE-CODE')).toHaveCount(0)
+  const code = page.getByLabel('恢复码', { exact: true })
+  await code.fill('invalid')
+  await click('确认启用并锁定')
+  await expect(page.getByRole('alert')).toContainText('验证失败')
+  await expect(code).toHaveValue('')
+  await code.fill('SYNTHETIC-OFFLINE-CODE')
+  await click('确认启用并锁定')
+  await expect(page.locator('#password')).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('SYNTHETIC-OFFLINE-CODE')
+  await password.fill('example autumn orchard')
+  await page.keyboard.press('Enter')
   await expect(page.getByText(/abcd1234/)).toBeVisible()
-  await page.getByRole('button', { name: 'English' }).click()
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await preference(page, 'English')
+  await preference(page, 'Switch to dark theme')
   await expect(page.getByText(/abcd1234/)).toBeVisible()
   await page.getByRole('button', { name: 'Lock archive' }).focus()
   await page.keyboard.press('Enter')

@@ -1,5 +1,7 @@
 //go:build production
 
+// SQLite档案打开与完整性检查测试。SQLite archive startup and integrity checks tests.
+
 package main
 
 import (

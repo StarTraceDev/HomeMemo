@@ -1,3 +1,5 @@
+// 照片缩略图与大图预览。Photo thumbnails and expanded previews.
+
 package photo
 
 import (

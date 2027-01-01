@@ -1,3 +1,5 @@
+// 单实例写锁与目录身份核对测试。Single-writer locks and directory identity checks tests.
+
 package location
 
 import (

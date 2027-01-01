@@ -1,3 +1,5 @@
+// 媒体原件暂存与摘要校验。Original media staging and digest checks.
+
 package photo
 
 import (
@@ -11,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/StarTraceDev/HomeMemo/internal/video"
 )
 
 var (
@@ -40,6 +44,7 @@ type Record struct {
 type Staged struct {
 	Record
 	Digest, Format string
+	UploadID       string
 	root           *os.Root
 	temp           string
 }
@@ -101,15 +106,20 @@ func (s *Staged) openVerified(ctx context.Context, name string) (*os.File, error
 
 // Prepare 从原生选择器返回的普通文件只读复制，校验落盘字节，再交给解码子进程。
 func Prepare(ctx context.Context, folder, path string) (*Staged, error) {
-	return prepare(ctx, folder, path, false)
+	return prepare(ctx, folder, path, "photo")
 }
 
 // PrepareRecording 复用原件暂存流程，只识别容器，解码失败不丢弃原件。
 func PrepareRecording(ctx context.Context, folder, path string) (*Staged, error) {
-	return prepare(ctx, folder, path, true)
+	return prepare(ctx, folder, path, "audio")
 }
 
-func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, error) {
+// PrepareVideo 复用原件暂存流程，只核对视频容器与大小，元数据由后台任务探测。
+func PrepareVideo(ctx context.Context, folder, path string) (*Staged, error) {
+	return prepare(ctx, folder, path, "video")
+}
+
+func prepare(ctx context.Context, folder, path, kind string) (*Staged, error) {
 	if !filepath.IsAbs(path) {
 		return nil, ErrInvalid
 	}
@@ -120,7 +130,11 @@ func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, err
 	if !info.Mode().IsRegular() || info.Size() == 0 {
 		return nil, ErrInvalid
 	}
-	if info.Size() > maxBytes {
+	limit := int64(maxBytes)
+	if kind == "video" {
+		limit = video.MaxBytes
+	}
+	if info.Size() > limit {
 		return nil, ErrLimit
 	}
 	src, err := os.Open(path)
@@ -186,30 +200,51 @@ func prepare(ctx context.Context, folder, path string, audio bool) (*Staged, err
 	}
 	f = nil
 	s.Digest = fmt.Sprintf("%x", h.Sum(nil))
-	input, err := s.openVerified(ctx, s.temp)
-	if err != nil {
+	if err := s.inspect(ctx, kind, path); err != nil {
 		return nil, err
 	}
+	ready = true
+	return s, nil
+}
+
+// 桌面和分块上传共享相同的内容验证。Use the same content checks for native and resumable imports.
+func (s *Staged) inspect(ctx context.Context, kind, path string) error {
+	input, err := s.openVerified(ctx, s.temp)
+	if err != nil {
+		return err
+	}
 	defer input.Close()
-	if audio {
+	if kind == "audio" {
 		s.Format, err = recordingFormat(input, path)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		ready = true
-		return s, nil
+
+		return nil
+	}
+	if kind == "video" {
+		var head [64]byte
+		n, err := io.ReadFull(input, head[:])
+		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return ErrInvalid
+		}
+		if s.Format, err = video.Detect(head[:n], path); err != nil {
+			return err
+		}
+
+		return nil
 	}
 	d, err := probe(ctx, input)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	if (d.Format == "jpeg" && ext != ".jpg" && ext != ".jpeg") || (d.Format == "png" && ext != ".png") {
-		return nil, ErrInvalid
+		return ErrInvalid
 	}
 	s.Width, s.Height, s.Format = d.Width, d.Height, d.Format
-	ready = true
-	return s, nil
+
+	return nil
 }
 
 // Publish 原子创建同卷硬链接，不覆盖已有文件。复用之前必须重新核对全部字节。
@@ -237,3 +272,11 @@ func (s *Staged) Close() error { return errors.Join(s.root.Remove(s.temp), s.roo
 
 // NoSpace 判断原件写入是否因剩余空间不足而失败。
 func NoSpace(err error) bool { return errors.Is(err, syscall.ENOSPC) || diskFull(err) }
+
+// CheckSpace 预检目标卷的可用字节，预留文件系统开销。
+func CheckSpace(path string, size uint64) error {
+	if size > ^uint64(0)-(1<<20) {
+		return syscall.ENOSPC
+	}
+	return space(path, size)
+}

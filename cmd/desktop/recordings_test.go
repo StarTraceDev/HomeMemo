@@ -1,3 +1,5 @@
+// 录音导入与受控播放测试。Recording import and authorized playback tests.
+
 package main
 
 import (
@@ -40,16 +42,7 @@ func TestRecordingPlayback(t *testing.T) {
 	}
 	const pass = "synthetic recording fixture"
 	key := a.Create(pass, pass).Token
-	b := make([]byte, 8044)
-	copy(b, "RIFF")
-	copy(b[8:], "WAVEfmt ")
-	copy(b[36:], "data")
-	for offset, v := range map[int]uint32{4: 8036, 16: 16, 20: 65537, 24: 8000, 28: 8000, 32: 524289, 40: 8000} {
-		binary.LittleEndian.PutUint32(b[offset:], v)
-	}
-	for i := 44; i < len(b); i++ {
-		b[i] = 128
-	}
+	b := syntheticWAV()
 	write := func(name string, data []byte) {
 		if err := os.WriteFile(name, data, 0600); err != nil {
 			t.Fatal(err)
@@ -133,4 +126,18 @@ func TestRecordingPlayback(t *testing.T) {
 	if a.PlayRecording(key, id).Stream != "" {
 		t.Fatal("damaged recording")
 	}
+}
+
+func syntheticWAV() []byte {
+	b := make([]byte, 8044)
+	copy(b, "RIFF")
+	copy(b[8:], "WAVEfmt ")
+	copy(b[36:], "data")
+	for offset, v := range map[int]uint32{4: 8036, 16: 16, 20: 65537, 24: 8000, 28: 8000, 32: 524289, 40: 8000} {
+		binary.LittleEndian.PutUint32(b[offset:], v)
+	}
+	for i := 44; i < len(b); i++ {
+		b[i] = 128
+	}
+	return b
 }

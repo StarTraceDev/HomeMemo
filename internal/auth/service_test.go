@@ -1,3 +1,5 @@
+// 账户验证和会话生命周期测试。Authentication and session lifetime tests.
+
 package auth
 
 import (

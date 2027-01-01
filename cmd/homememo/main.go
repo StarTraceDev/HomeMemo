@@ -1,85 +1,88 @@
+// 应用启动与退出。Application startup and shutdown.
+
 package main
 
 import (
-	"bytes"
-	"fmt"
-	"io/fs"
+	"context"
+	"errors"
+	"flag"
 	"log"
 	"net/http"
 	"os"
-	"regexp"
-	"strings"
 	"time"
+
+	"github.com/StarTraceDev/HomeMemo/internal/auth"
+	"github.com/StarTraceDev/HomeMemo/internal/httpapi"
+	"github.com/StarTraceDev/HomeMemo/internal/photo"
 )
 
-const address = "127.0.0.1:8787"
+const address = httpapi.Address
 
-var assetPath = regexp.MustCompile(`^assets/[a-zA-Z0-9_-]+\.(js|css)$`)
-
-func preview(files fs.FS) (http.Handler, error) {
-	index, err := fs.ReadFile(files, "index.html")
-	if err != nil {
-		return nil, fmt.Errorf("read index.html (run npm run build in web first): %w", err)
-	}
-	if len(index) == 0 {
-		return nil, fmt.Errorf("empty index.html (run npm run build in web first)")
-	}
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.Host != address && r.Host != "localhost:8787" {
-			http.Error(w, "Invalid host", http.StatusForbidden)
-			return
-		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		// 只开放启动页使用的构建产物，不提供目录列表、源码或档案接口。
-		name := strings.TrimPrefix(r.URL.Path, "/")
-		data := index
-		switch {
-		case name == "" || name == "index.html":
-			name = "index.html"
-		case name == "homememo.svg" || assetPath.MatchString(name):
-			var err error
-			data, err = fs.ReadFile(files, name)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-		default:
-			http.NotFound(w, r)
-			return
-		}
-		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
-	}), nil
-}
+// 只有容器镜像在编译时覆盖监听地址，宿主机始终使用回环映射。
+var listenAddress = address
 
 func run() error {
-	// 构建目录中的符号链接也不能越过目录边界。
-	root, err := os.OpenRoot("web/dist")
-	if err != nil {
-		return fmt.Errorf("open web/dist (run npm run build in web first): %w", err)
+	settings := flag.String("settings", "", "serve an existing HomeMemo configuration on loopback")
+	initPath := flag.String("init", "", "create a new archive at an absolute path; read password and confirmation from stdin")
+	health := flag.Bool("health", false, "check the local service")
+	flag.Parse()
+	if *health {
+		client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		res, err := client.Get("http://" + address + "/healthz")
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusNoContent {
+			return errors.New("archive unavailable")
+		}
+		return nil
 	}
-	defer root.Close()
-	handler, err := preview(root.FS())
+	if flag.NArg() != 0 {
+		return errors.New("usage: homememo [-settings directory]")
+	}
+	if *initPath != "" {
+		return httpapi.Initialize(*settings, *initPath, os.Stdin)
+	}
+	var api *httpapi.Server
+	if *settings != "" {
+		db, err := httpapi.OpenArchive(*settings)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		s := auth.New(db)
+		ok, err := s.Initialized(context.Background())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("initialize the administrator before starting HTTP")
+		}
+		api = httpapi.New(s)
+	}
+	files, closeFiles, err := assets()
+	if err != nil {
+		return err
+	}
+	defer closeFiles()
+	handler, err := httpapi.Page(files, api)
 	if err != nil {
 		return err
 	}
 	server := &http.Server{
-		Addr: address, Handler: handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       30 * time.Second,
+		Addr: listenAddress, Handler: handler,
+		ReadTimeout: 15 * time.Second, WriteTimeout: 5 * time.Minute, ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout: 30 * time.Second,
 	}
 	log.Printf("HomeMemo preview at http://%s", address)
 	return server.ListenAndServe()
 }
 
 func main() {
+	if photo.ProbeMode() {
+		os.Exit(photo.Probe())
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

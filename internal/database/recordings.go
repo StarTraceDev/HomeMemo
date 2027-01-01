@@ -1,3 +1,5 @@
+// 录音导入与受控播放。Recording import and authorized playback.
+
 package database
 
 import (
@@ -23,7 +25,7 @@ func (d *DB) CommitRecording(ctx context.Context, owner string, s *photo.Staged)
 
 // Recordings 仅列出当前账号最近导入的录音。
 func (d *DB) Recordings(ctx context.Context, owner string) ([]photo.Record, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT a.id,a.original_name,b.size FROM asset a JOIN blob b USING(digest)
+	rows, err := d.sql.QueryContext(ctx, `SELECT a.id,a.original_name,b.size FROM visible_asset a JOIN blob b USING(digest)
  WHERE a.owner_id=? AND b.format IN ('wav','mp3','m4a') ORDER BY a.rowid DESC LIMIT 20`, owner)
 	if err != nil {
 		return nil, err
@@ -44,7 +46,7 @@ func (d *DB) Recordings(ctx context.Context, owner string) ([]photo.Record, erro
 func (d *DB) OpenRecording(ctx context.Context, owner, id string) (*os.File, string, error) {
 	var digest, format string
 	var size int64
-	err := d.sql.QueryRowContext(ctx, `SELECT b.digest,b.format,b.size FROM asset a JOIN blob b USING(digest)
+	err := d.sql.QueryRowContext(ctx, `SELECT b.digest,b.format,b.size FROM visible_asset a JOIN blob b USING(digest)
  WHERE a.owner_id=? AND a.id=? AND b.format IN ('wav','mp3','m4a')`, owner, id).Scan(&digest, &format, &size)
 	if err != nil {
 		return nil, "", err
@@ -53,6 +55,6 @@ func (d *DB) OpenRecording(ctx context.Context, owner, id string) (*os.File, str
 	if err != nil {
 		return nil, "", err
 	}
-	f, err := photo.OpenRecording(ctx, folder.Path, digest, size)
+	f, err := photo.OpenOriginal(ctx, folder.Path, digest, size)
 	return f, format, err
 }

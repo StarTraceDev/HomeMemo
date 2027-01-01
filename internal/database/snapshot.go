@@ -1,3 +1,5 @@
+// 一致性数据库快照。Consistent database snapshots.
+
 package database
 
 import (

@@ -1,3 +1,5 @@
+// 录音导入与受控播放。Recording import and authorized playback.
+
 package auth
 
 import (
@@ -41,10 +43,7 @@ func (s *Service) Recordings(ctx context.Context, token string) ([]photo.Record,
 
 // OpenRecording 校验原件期间允许锁定，交付只读句柄前再次验证会话。
 func (s *Service) OpenRecording(ctx context.Context, token, id string) (*os.File, string, error) {
-	s.mu.Lock()
-	_, err := s.authorizedArchive(ctx, token)
-	owner := s.accountID
-	s.mu.Unlock()
+	owner, err := s.MediaOwner(ctx, token, id)
 	if err != nil {
 		return nil, "", err
 	}
@@ -52,7 +51,7 @@ func (s *Service) OpenRecording(ctx context.Context, token, id string) (*os.File
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err = s.Archive(ctx, token); err != nil {
+	if _, err = s.MediaOwner(ctx, token, id); err != nil {
 		f.Close()
 		return nil, "", err
 	}

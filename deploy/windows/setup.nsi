@@ -69,6 +69,8 @@ Section
   ClearErrors
   SetOutPath "$INSTDIR"
   File "HomeMemo.exe"
+  File "age.exe"
+  File "age-licenses.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\HomeMemo.lnk" "$INSTDIR\HomeMemo.exe"
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "HomeMemo"
@@ -83,6 +85,8 @@ SectionEnd
 Section "Uninstall"
   ; Leave shared WebView2, settings and any user-created files intact.
   Delete "$INSTDIR\HomeMemo.exe"
+  Delete "$INSTDIR\age.exe"
+  Delete "$INSTDIR\age-licenses.txt"
   Delete "$INSTDIR\Uninstall.exe"
   Delete "$SMPROGRAMS\HomeMemo.lnk"
   DeleteRegKey HKCU "${APPKEY}"

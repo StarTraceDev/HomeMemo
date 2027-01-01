@@ -1,3 +1,5 @@
+// 录音导入与受控播放测试。Recording import and authorized playback tests.
+
 package database
 
 import (

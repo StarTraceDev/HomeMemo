@@ -1,3 +1,5 @@
+// 内嵌界面资源测试。Embedded interface assets tests.
+
 package main
 
 import (

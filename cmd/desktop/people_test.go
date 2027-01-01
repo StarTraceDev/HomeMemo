@@ -1,3 +1,5 @@
+// 人物档案的查询和编辑测试。Person lookup and editing tests.
+
 package main
 
 import (
