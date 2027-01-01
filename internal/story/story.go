@@ -1,3 +1,5 @@
+// 家庭故事和有序附件。Family stories and ordered attachments.
+
 // Package story 定义家庭故事及其有序引用。
 package story
 
@@ -22,16 +24,18 @@ var (
 
 // Entry 用空编号和零版本新建故事，修订时必须提供读取到的版本。
 type Entry struct {
-	ID       string   `json:"id"`
-	Revision int      `json:"revision"`
-	Title    string   `json:"title"`
-	Body     string   `json:"body"`
-	Date     string   `json:"date"`
-	Place    string   `json:"place"`
-	Narrator string   `json:"narrator"`
-	People   []string `json:"people"`
-	Assets   []string `json:"assets"`
-	Tags     []string `json:"tags"`
+	// Narration 仅在保存时指定暂存编号。Transient upload reference, cleared before returning the revision.
+	Narration string   `json:"narration,omitempty"`
+	ID        string   `json:"id"`
+	Revision  int      `json:"revision"`
+	Title     string   `json:"title"`
+	Body      string   `json:"body"`
+	Date      string   `json:"date"`
+	Place     string   `json:"place"`
+	Narrator  string   `json:"narrator"`
+	People    []string `json:"people"`
+	Assets    []string `json:"assets"`
+	Tags      []string `json:"tags"`
 }
 
 // Media 仅含选择附件所需的元数据，预览和播放另行鉴权。

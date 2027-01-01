@@ -1,3 +1,5 @@
+// 资料受众与授权名单测试。Access lists and sharing rules tests.
+
 package audience
 
 import (

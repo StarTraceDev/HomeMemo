@@ -1,3 +1,5 @@
+// 媒体原件暂存与摘要校验。Original media staging and digest checks.
+
 package photo
 
 import (
@@ -42,6 +44,7 @@ type Record struct {
 type Staged struct {
 	Record
 	Digest, Format string
+	UploadID       string
 	root           *os.Root
 	temp           string
 }
@@ -197,42 +200,51 @@ func prepare(ctx context.Context, folder, path, kind string) (*Staged, error) {
 	}
 	f = nil
 	s.Digest = fmt.Sprintf("%x", h.Sum(nil))
+	if err := s.inspect(ctx, kind, path); err != nil {
+		return nil, err
+	}
+	ready = true
+	return s, nil
+}
+
+// 桌面和分块上传共享相同的内容验证。Use the same content checks for native and resumable imports.
+func (s *Staged) inspect(ctx context.Context, kind, path string) error {
 	input, err := s.openVerified(ctx, s.temp)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer input.Close()
 	if kind == "audio" {
 		s.Format, err = recordingFormat(input, path)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		ready = true
-		return s, nil
+
+		return nil
 	}
 	if kind == "video" {
 		var head [64]byte
 		n, err := io.ReadFull(input, head[:])
 		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
-			return nil, ErrInvalid
+			return ErrInvalid
 		}
 		if s.Format, err = video.Detect(head[:n], path); err != nil {
-			return nil, err
+			return err
 		}
-		ready = true
-		return s, nil
+
+		return nil
 	}
 	d, err := probe(ctx, input)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	if (d.Format == "jpeg" && ext != ".jpg" && ext != ".jpeg") || (d.Format == "png" && ext != ".png") {
-		return nil, ErrInvalid
+		return ErrInvalid
 	}
 	s.Width, s.Height, s.Format = d.Width, d.Height, d.Format
-	ready = true
-	return s, nil
+
+	return nil
 }
 
 // Publish 原子创建同卷硬链接，不覆盖已有文件。复用之前必须重新核对全部字节。

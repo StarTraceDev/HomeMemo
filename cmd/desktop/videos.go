@@ -1,3 +1,5 @@
+// 视频原件与预览访问。Video originals and preview access.
+
 package main
 
 import (

@@ -1,3 +1,5 @@
+// 备份恢复与目录切换。Backup restoration and folder activation.
+
 package database
 
 import (
@@ -72,6 +74,17 @@ func (d *DB) Restore(ctx context.Context, p *backup.Payload, admin Administrator
 
 // 在切换前重开并核验，最后一步才原子替换配置。失败只清理本次创建的目标。
 func (d *DB) switchFolder(ctx context.Context, target *location.Restoration, install, check func(*DB) error) (result *DB, err error) {
+	// 暂停源队列。只有原子切换成功后才把工作交给新目录。
+	// Drain the source worker and transfer it only after the configuration commits.
+	if d.stopVideoJobs() {
+		defer func() {
+			if result == nil {
+				d.StartVideoJobs()
+			} else {
+				result.StartVideoJobs()
+			}
+		}()
+	}
 	w, err := target.Acquire()
 	if err != nil {
 		return nil, err

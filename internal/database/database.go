@@ -1,3 +1,5 @@
+// SQLite档案打开与完整性检查。SQLite archive startup and integrity checks.
+
 // Package database manages the single SQLite database of a locked local archive.
 package database
 
@@ -31,6 +33,7 @@ type DB struct {
 	sql      *sql.DB
 	writer   *location.Writer
 	exchange sync.Mutex
+	previews sync.RWMutex
 	jobs     videoJobs
 	once     sync.Once
 	err      error
@@ -155,8 +158,10 @@ func open(ctx context.Context, w *location.Writer, scripts []string) (result *DB
 			return nil, err
 		}
 	}
-	if err := rebuildSearch(ctx, db); err != nil {
-		return nil, err
+	if len(scripts) >= 16 {
+		if err := rebuildSearch(ctx, db); err != nil {
+			return nil, err
+		}
 	}
 	// 恢复旧备份后视频任务表为空，按原件补齐排队任务，打开后即可重新生成预览。
 	if len(scripts) >= 14 && scripts[13] == migrations.SQL()[13] {

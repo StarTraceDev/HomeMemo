@@ -1,3 +1,5 @@
+// 录音容器识别。Audio container detection.
+
 package photo
 
 import (

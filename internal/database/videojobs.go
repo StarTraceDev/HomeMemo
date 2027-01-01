@@ -1,3 +1,5 @@
+// 视频任务调度、恢复与发布。Video job scheduling, recovery and publication.
+
 package database
 
 import (
@@ -6,7 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"sync"
 	"time"
 
@@ -47,7 +49,7 @@ func (d *DB) StartVideoJobs() {
 }
 
 // stopVideoJobs 终止当前转码并等待队列退出，之后才允许关闭数据库。
-func (d *DB) stopVideoJobs() {
+func (d *DB) stopVideoJobs() bool {
 	d.jobs.mu.Lock()
 	cancel := d.jobs.cancel
 	d.jobs.cancel = nil
@@ -57,6 +59,7 @@ func (d *DB) stopVideoJobs() {
 		cancel()
 		d.jobs.wg.Wait()
 	}
+	return cancel != nil
 }
 
 // NotifyVideoJobs 唤醒等待中的队列；队列未启动时静默忽略。
@@ -132,6 +135,9 @@ func (d *DB) wakeChannel() <-chan struct{} {
 	return d.jobs.wake
 }
 
+// 只清理队列生成的临时文件。Preserve unrelated hidden files during recovery.
+var temporaryVideo = regexp.MustCompile(`^\.(video-[a-f0-9]{16}-[A-Za-z0-9]+\.mp4|poster-[a-f0-9]{16}-[A-Za-z0-9]+\.jpg)$`)
+
 // recoverVideoJobs 接管上次进程中断遗留的运行中任务，并清理未发布的临时派生文件。
 // 独占目录锁意味着旧的转码进程已不存在，遗留租约一律视为过期。
 func (d *DB) recoverVideoJobs(ctx context.Context) error {
@@ -162,7 +168,7 @@ func (d *DB) recoverVideoJobs(ctx context.Context) error {
 		return err
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasPrefix(entry.Name(), ".") {
+		if !entry.IsDir() && temporaryVideo.MatchString(entry.Name()) {
 			if err := dir.Remove(entry.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
@@ -226,6 +232,15 @@ func (d *DB) runVideoJob(appCtx context.Context, job videoJob) {
 		delete(d.jobs.cancels, job.id)
 		d.jobs.mu.Unlock()
 	}()
+	// 填补领取任务与注册取消函数之间的窗口。Catch cancellation before the handler was registered.
+	var running bool
+	if err := d.sql.QueryRowContext(jobCtx, "SELECT EXISTS(SELECT 1 FROM job WHERE id=? AND state='running')", job.id).Scan(&running); err != nil {
+		d.releaseVideoJob(job.id)
+		return
+	}
+	if !running {
+		return
+	}
 	outcome, code := d.executeVideoJob(appCtx, jobCtx, job)
 	switch outcome {
 	case outcomeFailed:

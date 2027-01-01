@@ -1,3 +1,5 @@
+// 视频原件与预览访问测试。Video originals and preview access tests.
+
 package database
 
 import (
@@ -10,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +82,7 @@ func waitVideoState(t *testing.T, db *DB, owner, id, want string) videoView {
 		if record.State == want {
 			return record
 		}
-		if time.Now().After(deadline) {
+		if time.Now().After(deadline) || (want == "done" && record.State == "failed") {
 			t.Fatalf("video %s stuck in %s (%s), want %s", id, record.State, record.Error, want)
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -256,6 +259,10 @@ func TestVideoJobRecoveryAndAdoption(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 模拟进程在转码中途被终止：任务停在 running，残留未发布的临时文件。
+	keep := filepath.Join(folder, "renditions", ".keep")
+	if err := os.WriteFile(keep, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	tempFile := filepath.Join(folder, "renditions", ".video-"+digest[:16]+"-interrupted.mp4")
 	if err := os.WriteFile(tempFile, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
@@ -271,6 +278,9 @@ func TestVideoJobRecoveryAndAdoption(t *testing.T) {
 	db.StartVideoJobs()
 	if v := waitVideoState(t, db, owner, id, "done"); !v.Preview || v.Progress != 100 {
 		t.Fatalf("adopted job: %+v", v)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := os.Stat(tempFile); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("temporary file not cleaned")
@@ -381,7 +391,7 @@ func TestVideoUpgradeFromV13(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if scalar(t, db.sql, "PRAGMA user_version") != "14" {
+	if scalar(t, db.sql, "PRAGMA user_version") != strconv.Itoa(len(migrations.SQL())) {
 		t.Fatal("not upgraded")
 	}
 	if scalar(t, db.sql, "SELECT count(*) FROM blob") != "1" || scalar(t, db.sql, "SELECT duration_ms FROM blob") != "0" {
@@ -462,5 +472,31 @@ func TestVideoSharedAccess(t *testing.T) {
 	}
 	if _, _, err := db.OpenVideoPreview(ctx, owner, id); err != nil {
 		t.Fatal("shared preview", err)
+	}
+}
+
+func TestVideoRelocationRebuildsPreview(t *testing.T) {
+	videoTools(t)
+	settings, _ := fixture(t)
+	db, err := Open(t.Context(), writer(t, settings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	owner := videoAccount(t, db)
+	db.StartVideoJobs()
+	id, _ := importVideo(t, db, owner, syntheticVideo(t, t.TempDir(), "move.mp4", 640, 360, 2))
+	waitVideoState(t, db, owner, id, "done")
+	next, err := db.Relocate(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	waitVideoState(t, next, owner, id, "done")
+	if _, err := next.VideoPoster(t.Context(), owner, id); err != nil {
+		t.Fatal(err)
+	}
+	if db.stopVideoJobs() {
+		t.Fatal("source worker still active")
 	}
 }

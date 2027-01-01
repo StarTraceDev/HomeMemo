@@ -1,3 +1,5 @@
+// 录音导入与受控播放。Recording import and authorized playback.
+
 package auth
 
 import (

@@ -1,3 +1,5 @@
+// 人物档案的查询和编辑。Person lookup and editing.
+
 package auth
 
 import (

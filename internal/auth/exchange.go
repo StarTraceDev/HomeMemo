@@ -1,3 +1,5 @@
+// 一致性档案交换与校验。Consistent archive exchange and validation.
+
 package auth
 
 import (

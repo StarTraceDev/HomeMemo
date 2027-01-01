@@ -1,3 +1,5 @@
+// 阅读包文件写入与发布。Reading copy creation and publication.
+
 package reader
 
 import (

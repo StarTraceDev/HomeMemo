@@ -1,3 +1,5 @@
+// 分组时间线与检索结果测试。Timeline groups and search results tests.
+
 package database
 
 import (
@@ -6,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -291,7 +294,7 @@ func TestSearchRebuildAfterUpgradeAndExchange(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Fatal("missing v12 snapshot")
 	}
-	if scalar(t, db.sql, "PRAGMA user_version") != "14" {
+	if scalar(t, db.sql, "PRAGMA user_version") != strconv.Itoa(len(migrations.SQL())) {
 		t.Fatal("schema not upgraded")
 	}
 	result, err := db.Search(ctx, archive, owner, timeline.Query{Text: "奶奶"})
@@ -318,10 +321,10 @@ func TestSearchRebuildAfterUpgradeAndExchange(t *testing.T) {
 		Counts map[string]int `json:"counts"`
 	}
 	raw, _ := os.ReadFile(p.Files["manifest.json"])
-	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Format != 7 || manifest.Counts["tag"] != 2 || manifest.Counts["story_tag"] != 2 {
-		t.Fatalf("format 7 manifest: %+v %v", manifest, err)
+	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Format != 8 || manifest.Counts["tag"] != 2 || manifest.Counts["story_tag"] != 2 {
+		t.Fatalf("format 8 manifest: %+v %v", manifest, err)
 	}
 	if _, err := Preflight(ctx, p); err != nil {
-		t.Fatal("preflight format 7", err)
+		t.Fatal("preflight format 8", err)
 	}
 }

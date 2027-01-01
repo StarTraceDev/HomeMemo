@@ -1,3 +1,5 @@
+// 按版本嵌入数据库迁移。Embedded schema migrations in order.
+
 // Package migrations contains the ordered, immutable HomeMemo schema changes.
 package migrations
 
@@ -45,7 +47,19 @@ var tags string
 //go:embed 014_video.sql
 var video string
 
+//go:embed 015_upload.sql
+var upload string
+
+//go:embed 016_trash.sql
+var trash string
+
+//go:embed 017_recovery.sql
+var recovery string
+
+//go:embed 018_handover.sql
+var handover string
+
 // SQL returns the migration scripts in order, starting with schema version 1.
 func SQL() []string {
-	return []string{archive, account, person, relationship, photo, recording, story, snapshot, audience, branch, portrait, residence, tags, video}
+	return []string{archive, account, person, relationship, photo, recording, story, snapshot, audience, branch, portrait, residence, tags, video, upload, trash, recovery, handover}
 }

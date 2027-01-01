@@ -1,3 +1,5 @@
+// 中文分词与全文检索。Chinese tokenization and full-text search.
+
 package database
 
 import (
@@ -46,7 +48,7 @@ func indexStory(ctx context.Context, tx *sql.Tx, archive, id string) error {
 	var title, body, place, occurred, tagsJSON string
 	err = tx.QueryRowContext(ctx, `SELECT r.title,r.body,r.place,coalesce(json_extract(r.occurred,'$.original'),''),
  coalesce((SELECT json_group_array(t.name) FROM story_tag st JOIN tag t ON t.id=st.tag_id WHERE st.story_id=s.id),'[]')
- FROM story s JOIN story_revision r ON r.story_id=s.id AND r.revision=s.revision WHERE s.id=?`, id).
+ FROM visible_story s JOIN story_revision r ON r.story_id=s.id AND r.revision=s.revision WHERE s.id=?`, id).
 		Scan(&title, &body, &place, &occurred, &tagsJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, err = tx.ExecContext(ctx, "DELETE FROM search_fts WHERE kind='story' AND item_id=?", id)
@@ -96,7 +98,7 @@ func rebuildSearch(ctx context.Context, db *sql.DB) error {
 	rows.Close()
 	rows, err = db.QueryContext(ctx, `SELECT s.id,a.archive_id,r.title,r.body,r.place,coalesce(json_extract(r.occurred,'$.original'),''),
  coalesce((SELECT json_group_array(t.name) FROM story_tag st JOIN tag t ON t.id=st.tag_id WHERE st.story_id=s.id),'[]')
- FROM story s JOIN account a ON a.id=s.owner_id JOIN story_revision r ON r.story_id=s.id AND r.revision=s.revision`)
+ FROM visible_story s JOIN account a ON a.id=s.owner_id JOIN story_revision r ON r.story_id=s.id AND r.revision=s.revision`)
 	if err != nil {
 		return err
 	}

@@ -1,3 +1,5 @@
+// 备份恢复与目录切换测试。Backup restoration and folder activation tests.
+
 package location
 
 import (
@@ -56,5 +58,39 @@ func TestRestoreDoesNotSwitchReplacedDirectory(t *testing.T) {
 	original, err := Load(settings)
 	if err != nil || original.Path != current {
 		t.Fatal("original selection lost", err)
+	}
+}
+
+func TestInterruptedCopyRestart(t *testing.T) {
+	settings, source := setupFolder(t)
+	old, err := Acquire(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := t.TempDir()
+	partial, err := old.PrepareCopy(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close() // 模拟进程退出，跳过清理。Simulate exit without deferred cleanup.
+	current, err := Load(settings)
+	if err != nil || current.Path != source {
+		t.Fatal(current, err)
+	}
+	if Save(settings, partial.folder.Path, current.ID) == nil {
+		t.Fatal("accepted incomplete archive")
+	}
+	old, err = Acquire(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	retry, err := old.PrepareCopy(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer retry.Close()
+	if retry.folder.Path == partial.folder.Path || !partial.unchanged() {
+		t.Fatal("overwrote partial archive")
 	}
 }

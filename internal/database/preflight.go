@@ -1,3 +1,5 @@
+// 备份检查与恢复前验证。Backup inspection and restore validation.
+
 package database
 
 import (
@@ -227,7 +229,7 @@ func loadBatch(ctx context.Context, tx *sql.Tx, path, table, columns string, n i
 					return ErrInvalid
 				}
 				values[i] = string(v)
-			case "revision", "position", "created_version", "size", "width", "height", "duration_ms":
+			case "revision", "position", "created_version", "size", "width", "height", "duration_ms", "deleted_at":
 				var num int64
 				if json.Unmarshal(v, &num) != nil {
 					return ErrInvalid

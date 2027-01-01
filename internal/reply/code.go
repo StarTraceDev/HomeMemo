@@ -1,3 +1,5 @@
+// 跨入口业务错误码。Shared application error codes.
+
 // Package reply 提供跨入口一致的业务错误码。
 package reply
 
@@ -17,6 +19,8 @@ import (
 // Code 将业务错误映射到桌面和 HTTP 共用的稳定错误码。
 func Code(err error) string {
 	switch {
+	case errors.Is(err, database.ErrTrashPending):
+		return "trashPending"
 	case errors.Is(err, story.ErrText):
 		return "badStory"
 	case errors.Is(err, story.ErrDate):

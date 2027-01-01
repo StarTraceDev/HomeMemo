@@ -1,3 +1,5 @@
+// 账户验证和会话生命周期。Authentication and session lifetime.
+
 // Package auth 管理单机档案的管理员身份及仅在本次运行有效的会话。
 package auth
 
@@ -46,6 +48,7 @@ func randomID(n int) string {
 
 // Service 对应一个独占打开的档案。串行验证限制内存峰值，锁定与读取在同一把锁内完成。
 type Service struct {
+	pending                  pendingCode
 	mu                       sync.Mutex
 	db                       *database.DB
 	now                      func() time.Time
@@ -64,6 +67,7 @@ func (s *Service) Initialized(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) issue(a *database.Administrator) string {
+	s.pending = pendingCode{}
 	s.token = randomID(32)
 	s.accountID = a.ID
 	s.viewer = ""
@@ -133,7 +137,7 @@ func (s *Service) Unlock(ctx context.Context, password string) (string, error) {
 func (s *Service) Lock() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.token, s.accountID, s.viewer = "", "", ""
+	s.revoke()
 }
 
 // Archive 仅向当前会话返回档案标识，拒绝空值、旧会话和其他档案的凭据。

@@ -1,3 +1,5 @@
+// 人物字段与历史日期校验。Person field and historical date validation.
+
 // Package person 定义不依赖登录账号的人物资料与历史日期。
 package person
 

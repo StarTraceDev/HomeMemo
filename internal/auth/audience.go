@@ -1,3 +1,5 @@
+// 资料受众与授权名单。Access lists and sharing rules.
+
 package auth
 
 import (
@@ -11,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/StarTraceDev/HomeMemo/internal/audience"
+	"github.com/StarTraceDev/HomeMemo/internal/database"
 	"github.com/StarTraceDev/HomeMemo/internal/story"
 )
 
@@ -75,6 +78,7 @@ func (s *Service) UnlockMember(ctx context.Context, login, password string) (str
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	s.pending = pendingCode{}
 	s.token, s.accountID, s.viewer = randomID(32), "", id
 	s.failures, s.retryAt = 0, time.Time{}
 	return s.token, nil
@@ -161,4 +165,22 @@ func (s *Service) BranchDates(ctx context.Context, token, root, id string, revis
 		return ErrLocked
 	}
 	return s.db.BranchDates(ctx, s.viewer, root, id, revision, start, end)
+}
+
+// Offers 以实际会话确认提名人和候选人。Use the authenticated session for both parties.
+func (s *Service) Offers(ctx context.Context, token, id, action string, confirmed bool) ([]database.Offer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.token == "" || subtle.ConstantTimeCompare([]byte(s.token), []byte(token)) != 1 {
+		return nil, ErrLocked
+	}
+	if action != "list" {
+		if !confirmed {
+			return nil, audience.ErrRule
+		}
+		if err := s.db.ResolveOffer(ctx, s.accountID, s.viewer, id, action); err != nil {
+			return nil, err
+		}
+	}
+	return s.db.Offers(ctx, s.accountID, s.viewer)
 }

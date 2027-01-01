@@ -1,5 +1,7 @@
 //go:build production
 
+// 原生安装和设置窗口。Native setup and preferences panels.
+
 #import <Cocoa/Cocoa.h>
 #include <stdio.h>
 #include <sys/mount.h>
@@ -130,7 +132,7 @@ static char *runStoragePanel(NSString *path, BOOL en) {
     confirm.messageText = en ? @"Copy the archive and switch locations?" : @"复制档案并切换存储位置？";
     confirm.informativeText = [NSString stringWithFormat:@"%@\n\n%@",
         [parent URLByAppendingPathComponent:@"HomeMemo Data"].path,
-        en ? @"The old folder will be kept. Sign in again after the copy is verified." : @"原目录会保留。复制并校验成功后，请重新登录。"];
+        en ? @"The original is kept. A retry after interruption uses a new folder with a suffix. Sign in again after verification." : @"原目录会保留。若上次复制中断，将在同名目录后加上唯一后缀。校验成功后请重新登录。"];
     [confirm addButtonWithTitle:en ? @"Cancel" : @"取消"];
     [confirm addButtonWithTitle:en ? @"Copy and switch" : @"复制并切换"];
     if ([confirm runModal] != NSAlertSecondButtonReturn) return NULL;
@@ -147,4 +149,103 @@ char *storagePanel(const char *path, int english) {
     if ([NSThread isMainThread]) show();
     else dispatch_sync(dispatch_get_main_queue(), show);
     return chosen;
+}
+
+// 独立设置窗口只返回显示偏好和操作意图。The panel never receives a token or a file path.
+@interface HMPreferences : NSPanel
+@property BOOL english, dark, admin, linked, blocked;
+@property NSInteger section, action;
+@end
+
+@implementation HMPreferences
+- (void)cancelOperation:(id)sender { [NSApp stopModalWithCode:NSModalResponseCancel]; }
+- (void)performClose:(id)sender { [self cancelOperation:sender]; }
+- (void)apply:(NSButton *)sender {
+    self.action = self.section;
+    [NSApp stopModalWithCode:NSModalResponseOK];
+}
+- (void)selectSection:(NSButton *)sender { self.section = sender.tag; [self refresh]; }
+- (void)switchLanguage:(id)sender { self.english = !self.english; [self refresh]; }
+- (void)switchTheme:(id)sender { self.dark = !self.dark; [self refresh]; }
+- (NSButton *)button:(NSString *)label action:(SEL)selector frame:(NSRect)frame {
+    NSButton *button = [NSButton buttonWithTitle:label target:self action:selector];
+    button.frame = frame;
+    [self.contentView addSubview:button];
+    return button;
+}
+- (void)refresh {
+    BOOL en = self.english;
+    self.title = en ? @"Settings" : @"设置";
+    self.appearance = [NSAppearance appearanceNamed:self.dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    NSView *view = self.contentView;
+    for (NSView *child in [[view.subviews copy] autorelease]) [child removeFromSuperview];
+    NSArray *labels = en ? @[@"Appearance", @"My profile", @"Storage"] : @[@"外观与语言", @"个人信息", @"存储位置"];
+    for (NSInteger i=0; i<(self.admin ? 3 : 1); i++) {
+        NSButton *item = [self button:labels[i] action:@selector(selectSection:) frame:NSMakeRect(14,218-40*i,136,34)];
+        item.tag = i;
+        item.bezelStyle = NSBezelStyleRounded;
+        if (i == self.section) item.bezelColor = NSColor.controlAccentColor;
+    }
+    NSBox *line = [[[NSBox alloc] initWithFrame:NSMakeRect(162,0,1,270)] autorelease];
+    line.boxType = NSBoxSeparator;
+    [view addSubview:line];
+    NSTextField *title = [NSTextField labelWithString:labels[self.section]];
+    title.font = [NSFont boldSystemFontOfSize:18];
+    title.frame = NSMakeRect(190,222,330,26);
+    [view addSubview:title];
+    if (!self.section) {
+        for (NSInteger i=0;i<2;i++) {
+            NSTextField *label = [NSTextField labelWithString:i ? (en ? @"Theme" : @"主题") : (en ? @"Language" : @"语言")];
+            label.frame = NSMakeRect(190,162-46*i,110,24);
+            [view addSubview:label];
+        }
+        [self button:en ? @"简体中文" : @"English" action:@selector(switchLanguage:) frame:NSMakeRect(308,158,218,34)];
+        NSString *theme = self.dark ? (en ? @"Switch to light theme" : @"切换到浅色模式") : (en ? @"Switch to dark theme" : @"切换到深色模式");
+        [self button:theme action:@selector(switchTheme:) frame:NSMakeRect(308,112,218,34)];
+    } else {
+        BOOL profile = self.section == 1;
+        NSString *hint = en ? @"Archive operations pause while copying. If interrupted, reopen the original and retry. The original folder is kept." : @"迁移期间暂停档案操作，原目录会保留。若复制中断，请重新打开软件，从原目录重试。";
+        if (profile) hint = self.linked ? (en ? @"Edit your linked person, dates and portraits." : @"编辑本人档案中的姓名、日期、肖像和其他信息。") :
+            (en ? @"Create a person and link yourself in access management." : @"先创建本人的人物档案，再到资料权限中绑定本人。");
+        if (self.blocked) hint = en ? @"Finish the current task first." : @"请先完成当前操作。";
+        NSTextField *note = [NSTextField wrappingLabelWithString:hint];
+        note.frame = NSMakeRect(190,130,330,74);
+        [view addSubview:note];
+        NSString *action = en ? @"View or change location…" : @"查看或更改位置…";
+        if (profile) action = self.linked ? (en ? @"Edit my profile" : @"编辑个人信息") : (en ? @"Link my profile" : @"设置本人");
+        NSButton *go = [self button:action action:@selector(apply:) frame:NSMakeRect(182,84,222,34)];
+        go.enabled = !self.blocked;
+    }
+    NSButton *done = [self button:en ? @"Done" : @"完成" action:@selector(cancelOperation:) frame:NSMakeRect(420,16,110,34)];
+    done.keyEquivalent = @"\r";
+}
+@end
+
+// 主线程创建并销毁子窗口。Create and release the child on the AppKit thread.
+int preferencesPanel(int flags) {
+    __block int result = 0;
+    void (^show)(void) = ^{
+        @autoreleasepool {
+            NSWindow *owner = NSApp.mainWindow;
+            HMPreferences *panel = [[HMPreferences alloc] initWithContentRect:NSMakeRect(0,0,552,270)
+                styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+            panel.releasedWhenClosed = NO;
+            panel.english = !!(flags & 1);
+            panel.dark = !!(flags & 2);
+            panel.admin = !!(flags & 4);
+            panel.linked = !!(flags & 8);
+            panel.blocked = !!(flags & 16);
+            [panel refresh];
+            [panel center];
+            [owner addChildWindow:panel ordered:NSWindowAbove];
+            [NSApp runModalForWindow:panel];
+            result = panel.english | (panel.dark << 1) | (panel.action << 2);
+            [owner removeChildWindow:panel];
+            [panel orderOut:nil];
+            [panel release];
+        }
+    };
+    if ([NSThread isMainThread]) show();
+    else dispatch_sync(dispatch_get_main_queue(), show);
+    return result;
 }

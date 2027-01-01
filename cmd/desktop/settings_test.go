@@ -1,3 +1,5 @@
+// 存储位置选择与迁移授权测试。Storage selection and relocation authorization tests.
+
 package main
 
 import (
@@ -127,5 +129,15 @@ func TestStorageSettings(t *testing.T) {
 	a.attach(open())
 	if a.PhotoPreview(a.Unlock(pass).Token, asset, false).Code != "ok" {
 		t.Fatal("restart failed")
+	}
+}
+
+func TestMovingRejectsCommands(t *testing.T) {
+	a := &Access{}
+	a.moving.Store(true)
+	for _, r := range []Reply{a.Begin(), a.People(""), a.SavePerson("", person.Profile{}), a.Lock()} {
+		if r.Code != "storageBusy" {
+			t.Fatal(r.Code)
+		}
 	}
 }

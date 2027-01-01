@@ -1,5 +1,7 @@
 //go:build !production
 
+// 内嵌界面资源。Embedded interface assets.
+
 package main
 
 import (

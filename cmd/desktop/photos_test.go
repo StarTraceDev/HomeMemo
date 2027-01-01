@@ -1,3 +1,5 @@
+// 照片导入、列表与预览测试。Photo import, listing and previews tests.
+
 package main
 
 import (

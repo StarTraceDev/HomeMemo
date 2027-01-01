@@ -1,6 +1,9 @@
+// 新目录暂存与原子切换。Folder staging and atomic activation.
+
 package location
 
 import (
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -36,7 +39,33 @@ func (w *Writer) PrepareCopy(parent string) (*Restoration, error) {
 	if !filepath.IsAbs(parent) || w.settings == "" {
 		return nil, os.ErrInvalid
 	}
-	return prepareTarget(filepath.Join(parent, "HomeMemo Data"), current.ID)
+	path := filepath.Join(parent, "HomeMemo Data")
+	target, err := prepareTarget(path, current.ID)
+	if errors.Is(err, os.ErrExist) && interrupted(path, current.ID) {
+		// 不接管残缺副本，也不删除任何文件。Retry in a fresh sibling, leaving partial data untouched.
+		return prepareTarget(path+"-"+rand.Text(), current.ID)
+	}
+	return target, err
+}
+
+const pending = ".homememo-incomplete"
+
+func interrupted(path, id string) bool {
+	root, err := openFolder(Folder{Path: path, ID: id})
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	info, err := root.Lstat(pending)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != 32 {
+		return false
+	}
+	data, err := root.ReadFile(pending)
+	if err != nil || string(data) != id {
+		return false
+	}
+	data, err = root.ReadFile(marker)
+	return err == nil && string(data) == id
 }
 
 func prepareTarget(path, id string) (*Restoration, error) {
@@ -48,12 +77,19 @@ func prepareTarget(path, id string) (*Restoration, error) {
 		return nil, os.ErrInvalid
 	}
 	r := &Restoration{folder: Folder{Path: path, ID: id}, info: info}
-	file, err := os.OpenFile(filepath.Join(path, marker), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
-	if err != nil {
-		return nil, errors.Join(err, r.Close())
+	// 先落盘未完成标志，防止断电后把半份档案当作原件重新连接。
+	// Persist the incomplete flag before making the archive identity visible.
+	for _, name := range []string{pending, marker} {
+		file, err := os.OpenFile(filepath.Join(path, name), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		if err != nil {
+			return nil, errors.Join(err, r.Close())
+		}
+		_, err = file.WriteString(id)
+		if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
+			return nil, errors.Join(err, r.Close())
+		}
 	}
-	_, err = file.WriteString(id)
-	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
+	if err := syncDir(path); err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
 	return r, nil
@@ -105,10 +141,28 @@ func (r *Restoration) Activate(old, next *Writer) error {
 	if err := errors.Join(json.NewEncoder(tmp).Encode(target), tmp.Sync(), tmp.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(old.settings, "location.json")); err != nil {
+	for _, path := range []string{filepath.Join(target.Path, "database"), filepath.Join(target.Path, "originals"), target.Path, filepath.Dir(target.Path)} {
+		if err := syncDir(path); err != nil {
+			return err
+		}
+	}
+	if err := publishLocation(tmp.Name(), filepath.Join(old.settings, "location.json")); err != nil {
 		return err
 	}
 	next.settings = old.settings
 	r.active = true
+	// 配置已切换，不能再回滚删除目标。Never delete the live copy after the commit point.
+	if syncDir(old.settings) == nil {
+		clearPending(target)
+	}
 	return nil
+}
+
+// 已提交的配置是唯一依据。A crash after publication can leave a harmless pending marker.
+func clearPending(f Folder) {
+	if interrupted(f.Path, f.ID) {
+		if os.Remove(filepath.Join(f.Path, pending)) == nil {
+			_ = syncDir(f.Path)
+		}
+	}
 }

@@ -1,3 +1,5 @@
+// 备份检查与恢复前验证测试。Backup inspection and restore validation tests.
+
 package database
 
 import (
@@ -47,7 +49,7 @@ func TestPreflight(t *testing.T) {
 		want           error
 	}{
 		{"manifest.json", `"prefixLength":2`, `"prefixLength":3`, ErrInvalid},
-		{"manifest.json", `"format":7`, `"format":100`, ErrNewer},
+		{"manifest.json", `"format":8`, `"format":100`, ErrNewer},
 		{"records/account.json", archive, strings.Repeat("b", 32), ErrInvalid},
 		{"records/account.json", "admin", "other", ErrInvalid},
 		{"records/account.json", `"role"`, `"salt":"injected","role"`, ErrInvalid},
@@ -133,6 +135,7 @@ func TestPreflight(t *testing.T) {
 			t.Fatal("format", format, err)
 		}
 	}
+	downgrade(7, "trash")
 	downgrade(6)
 	downgrade(5, "tag", "story_tag")
 	downgrade(4, "tag", "story_tag", "residence")
@@ -174,6 +177,33 @@ func TestBranchAudit(t *testing.T) {
 	if err := db.AssignBranch(ctx, owner, ids[1], "", ids[1]); err != nil {
 		t.Fatal(err)
 	}
+	// 在交接最后一步模拟写入失败。Fail the final audit write after the role update.
+	if err := db.VerifyMember(ctx, owner, ids[2], "next", make([]byte, 16), make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AssignBranch(ctx, owner, ids[1], ids[1], ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	offer := scalar(t, db.sql, "SELECT id FROM nomination")
+	if _, err := db.sql.Exec("CREATE TRIGGER fail_accept BEFORE INSERT ON handover_event WHEN NEW.action='accept' BEGIN SELECT RAISE(ABORT,'test'); END;"); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := func() {
+		t.Helper()
+		if scalar(t, db.sql, "SELECT manager FROM branch_manager") != ids[1] ||
+			scalar(t, db.sql, "SELECT id FROM nomination") != offer ||
+			scalar(t, db.sql, "SELECT count(*) FROM branch_event") != "1" ||
+			scalar(t, db.sql, "SELECT count(*) FROM handover_event") != "1" {
+			t.Fatal("failed handover changed authority, nomination or audit")
+		}
+	}
+	if err := db.ResolveOffer(ctx, "", ids[2], offer, "accept"); err == nil || !strings.Contains(err.Error(), "test") {
+		t.Fatal("audit failure not reached", err)
+	}
+	unchanged()
+	if _, err := db.sql.Exec("DROP TRIGGER fail_accept"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.sql.Exec("CREATE TRIGGER fail_event BEFORE INSERT ON branch_event BEGIN SELECT RAISE(ABORT,'test'); END;"); err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +226,17 @@ func TestBranchAudit(t *testing.T) {
 	}
 	if n := scalar(t, db.sql, "SELECT count(*) FROM branch_scope"); n != "0" {
 		t.Fatal("scope restored")
+	}
+	// 恢复关系不会恢复原授权。Reconfirming the link cannot revive an obsolete offer.
+	if _, err := db.sql.Exec("DROP TRIGGER fail_event"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ResolveOffer(ctx, "", ids[2], offer, "accept"); !errors.Is(err, audience.ErrRule) {
+		t.Fatal("stale scope accepted", err)
+	}
+	unchanged()
+	if err := db.ResolveOffer(ctx, "", ids[2], offer, "cancel"); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := db.sql.Exec("UPDATE branch_event SET created_at='edited'"); err != nil {
 		t.Fatal(err)

@@ -1,3 +1,5 @@
+// 曾居地、房屋照片与地址测试。Residence history, photos and addresses tests.
+
 package database
 
 import (

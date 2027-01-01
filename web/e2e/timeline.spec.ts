@@ -1,3 +1,5 @@
+// 分组时间线与检索结果测试。Timeline groups and search results tests.
+
 import { test, expect } from '@playwright/test'
 
 test('browse timeline by family and person, filter with tags and open results', async ({ page, context }) => {

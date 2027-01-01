@@ -1,3 +1,5 @@
+// 离线阅读包内容选择测试。Offline reading copy selection tests.
+
 package reader
 
 import (

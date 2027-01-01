@@ -1,3 +1,5 @@
+// 本地存储卷识别。Local filesystem detection.
+
 package database
 
 import "golang.org/x/sys/unix"

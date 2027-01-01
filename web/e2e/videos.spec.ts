@@ -1,3 +1,6 @@
+// 视频原件与预览访问测试。Video originals and preview access tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('offline video import queues previews, retries failures and plays authorized streams', async ({ page, context }) => {
@@ -133,7 +136,7 @@ test('offline video import queues previews, retries failures and plays authorize
   await expect(page.getByText('预览已就绪')).toHaveCount(3)
   // 窄屏英文不横向溢出，锁定后卸载列表和播放器。
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.getByRole('button', { name: 'English' }).click()
+  await preference(page, 'English')
   await expect(page.getByRole('button', { name: /Play video/ }).first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByRole('button', { name: 'Lock archive' }).click()

@@ -1,3 +1,5 @@
+// 资料受众与授权名单。Access lists and sharing rules.
+
 package main
 
 import (
@@ -111,5 +113,16 @@ func (a *Access) BranchDates(token, root, id string, revision int, start, end st
 			return failure(err)
 		}
 		return Reply{Code: "ok"}
+	})
+}
+
+// Offers 列出、撤销或接受支系提名。List or resolve branch nominations.
+func (a *Access) Offers(token, id, action string, confirmed bool) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		items, err := s.Offers(ctx, token, id, action, confirmed)
+		if err != nil {
+			return failure(err)
+		}
+		return Reply{Code: "ok", Offers: &items}
 	})
 }

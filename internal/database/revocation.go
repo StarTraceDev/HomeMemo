@@ -1,3 +1,5 @@
+// 权限撤销与可见性检查。Access revocation and visibility checks.
+
 package database
 
 import (

@@ -1,3 +1,5 @@
+// 支系授权及操作记录测试。Branch permissions and audit history tests.
+
 package main
 
 import (
@@ -71,6 +73,35 @@ func TestBranchManagement(t *testing.T) {
 	if assign(root, ids[4]) == "ok" || assign("", ids[2]) == "ok" || assign(root, ids[2]) != "ok" {
 		t.Fatal("handover")
 	}
+	offers := a.Offers(token, "", "list", false).Offers
+	if offers == nil || len(*offers) != 1 {
+		t.Fatal("missing offer")
+	}
+	// 撤销后旧邀请不能因再次提名而复活。A replacement offer must not revive an earlier invitation.
+	revoked := (*offers)[0].ID
+	if a.Offers(token, revoked, "cancel", true).Code != "ok" || assign(root, ids[2]) != "ok" {
+		t.Fatal("withdraw and nominate")
+	}
+	offers = a.Offers(token, "", "list", false).Offers
+	if offers == nil || len(*offers) != 1 || (*offers)[0].ID == revoked || (*offers)[0].Count != 1 {
+		t.Fatal("replacement scope")
+	}
+	id := (*offers)[0].ID
+	if a.Offers(token, id, "accept", true).Code == "ok" {
+		t.Fatal("self acceptance")
+	}
+	token = a.UnlockMember("alpha", phrase).Token
+	if a.Offers(token, id, "accept", true).Code == "ok" || len(*a.BranchLinks(token).Branch) != 1 {
+		t.Fatal("premature transfer")
+	}
+	token = a.UnlockMember("beta", phrase).Token
+	if a.Offers(token, revoked, "accept", true).Code == "ok" || len(*a.BranchLinks(token).Branch) != 0 {
+		t.Fatal("revoked invitation")
+	}
+	if a.Offers(token, id, "accept", false).Code == "ok" || a.Offers(token, id, "accept", true).Code != "ok" || a.Offers(token, id, "accept", true).Code == "ok" {
+		t.Fatal("acceptance")
+	}
+	token = a.Unlock(password).Token
 	d := a.Audiences(token).Directory
 	if len(d.Events) != 3 || len(d.Managers) != 1 || d.Managers[0].Manager != ids[2] {
 		t.Fatal("audit")

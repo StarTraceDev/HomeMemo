@@ -1,3 +1,5 @@
+// 家庭故事和有序附件。Family stories and ordered attachments.
+
 package auth
 
 import (

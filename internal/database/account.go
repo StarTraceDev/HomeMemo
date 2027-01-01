@@ -1,3 +1,5 @@
+// 管理员账户与凭据。Administrator accounts and credentials.
+
 package database
 
 import (

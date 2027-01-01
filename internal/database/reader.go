@@ -1,3 +1,5 @@
+// 档案外部目标路径校验。Destination path checks outside the archive.
+
 package database
 
 import (

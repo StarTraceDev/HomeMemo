@@ -1,5 +1,7 @@
 //go:build sqlite_fts5
 
+// 全文检索能力测试。Full-text indexing support tests.
+
 package database
 
 import "testing"

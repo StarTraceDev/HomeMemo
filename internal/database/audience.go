@@ -1,3 +1,5 @@
+// 资料受众与授权名单。Access lists and sharing rules.
+
 package database
 
 import (
@@ -155,7 +157,7 @@ func (d *DB) Audience(ctx context.Context, owner string, item audience.Selection
 		return item, err
 	}
 	defer tx.Rollback()
-	if !owned(ctx, tx, owner, item.Kind, item.ID) {
+	if !owned(ctx, tx, owner, item.Kind, item.ID) || recycled(ctx, tx, item.Kind, item.ID) {
 		return item, audience.ErrRule
 	}
 	g, err := graph(ctx, tx, owner)
@@ -312,7 +314,7 @@ func (d *DB) SharedAssetOwner(ctx context.Context, viewer, id string) (string, e
 	a, g, err := d.view(ctx, viewer)
 	if err == nil {
 		for _, r := range g.directory.Rules {
-			if r.Kind == "asset" && r.ID == id && g.permits(viewer, r) {
+			if r.Kind == "asset" && r.ID == id && g.permits(viewer, r) && d.HasAsset(ctx, a.ID, id) {
 				return a.ID, nil
 			}
 		}
@@ -348,7 +350,7 @@ func (d *DB) Shared(ctx context.Context, viewer string) (story.Library, error) {
 	}
 	// 只有地点、地址和照片各自获准，才返回对应字段。成员不接收人物编号。
 	if len(homes) > 0 {
-		rows, err := d.sql.QueryContext(ctx, `SELECT r.id,r.name,r.period,r.address,r.photo FROM residence r JOIN person p ON p.id=r.person_id WHERE p.archive_id=? ORDER BY r.rowid`, a.ArchiveID)
+		rows, err := d.sql.QueryContext(ctx, `SELECT r.id,r.name,r.period,r.address,coalesce((SELECT id FROM visible_asset WHERE id=r.photo),'') FROM residence r JOIN person p ON p.id=r.person_id WHERE p.archive_id=? ORDER BY r.rowid`, a.ArchiveID)
 		if err != nil {
 			return out, err
 		}

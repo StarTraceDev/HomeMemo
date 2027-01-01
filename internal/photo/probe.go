@@ -1,3 +1,5 @@
+// 媒体格式与尺寸探测。Media format and dimension checks.
+
 // Package photo 校验本地照片并以内容摘要保存原件。
 package photo
 

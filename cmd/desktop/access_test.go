@@ -1,3 +1,5 @@
+// 登录、锁定与会话入口测试。Sign-in, locking and session access tests.
+
 package main
 
 import (

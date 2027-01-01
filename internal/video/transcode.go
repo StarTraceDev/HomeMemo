@@ -1,3 +1,5 @@
+// 视频海报与预览生成。Video poster and preview rendering.
+
 package video
 
 import (
@@ -46,10 +48,11 @@ func Render(ctx context.Context, in, previewPath, posterPath string, durationMs 
 	}
 	posterCtx, cancelPoster := context.WithTimeout(ctx, time.Minute)
 	defer cancelPoster()
+	// 单文件模式保留目录中的百分号。Single-image mode treats percent signs in paths literally.
 	poster := exec.CommandContext(posterCtx, ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
 		"-protocol_whitelist", "file", "-ss", fmt.Sprintf("%.3f", float64(at)/1000), "-i", in,
 		"-frames:v", "1", "-an", "-map_metadata", "-1",
-		"-vf", scaleFilter(PosterEdge, PosterEdge), "-q:v", "4", "-f", "image2", "-c:v", "mjpeg", posterPath)
+		"-vf", scaleFilter(PosterEdge, PosterEdge), "-q:v", "4", "-f", "image2", "-update", "1", "-c:v", "mjpeg", posterPath)
 	if output, runErr := poster.CombinedOutput(); runErr != nil {
 		if ctx.Err() != nil {
 			return out, ctx.Err()
@@ -142,7 +145,10 @@ func transcodeTimeout(durationMs int64) time.Duration {
 
 func checkPoster(path string) (int, int, error) {
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > PosterLimit {
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 1 {
+		return 0, 0, ErrDecode
+	}
+	if info.Size() > PosterLimit {
 		return 0, 0, ErrOutputLimit
 	}
 	f, err := os.Open(path)

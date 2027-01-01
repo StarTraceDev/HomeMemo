@@ -1,3 +1,5 @@
+// 分期肖像与照片关联测试。Portraits by life stage and photo references tests.
+
 package database
 
 import (

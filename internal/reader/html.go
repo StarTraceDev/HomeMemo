@@ -1,3 +1,5 @@
+// 离线阅读页模板。Offline reading page templates.
+
 package reader
 
 import (

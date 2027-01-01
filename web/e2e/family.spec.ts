@@ -1,3 +1,5 @@
+// 五代家谱与亲属导航测试。Family tree and relative navigation tests.
+
 import { test, expect } from '@playwright/test'
 
 test('trace both lines, keep selection and navigate recorded relatives offline', async ({ page, context }) => {

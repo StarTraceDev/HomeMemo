@@ -1,3 +1,5 @@
+// 只读阅读包导出测试。Offline reading copy export tests.
+
 package main
 
 import (

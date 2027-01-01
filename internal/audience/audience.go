@@ -1,3 +1,5 @@
+// 资料受众与授权名单。Access lists and sharing rules.
+
 // Package audience 按资料主人和已核实关系计算只读名单，与管理角色无关。
 package audience
 

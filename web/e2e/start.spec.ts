@@ -1,3 +1,6 @@
+// 离线启动与显示偏好测试。Offline startup and display preferences tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('keyboard controls work offline, persist, and never request remote assets', async ({ page, context }) => {
@@ -17,10 +20,12 @@ test('keyboard controls work offline, persist, and never request remote assets',
   await expect(page.locator('header img')).toHaveJSProperty('naturalWidth', 128)
   await context.setOffline(true)
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'English' })).toBeFocused()
+  await expect(page.locator('header button')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'English' }).focus()
   await page.keyboard.press('Enter')
   await expect(root).toHaveAttribute('lang', 'en')
-  await expect(page.getByRole('heading')).toHaveText('Family archive')
+  await expect(page.locator('h1')).toHaveText('Family archive')
   await expect(page.getByText('Development preview')).toBeVisible()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Switch to dark theme' })).toBeFocused()
@@ -30,8 +35,8 @@ test('keyboard controls work offline, persist, and never request remote assets',
   await page.reload()
   await expect(root).toHaveAttribute('lang', 'en')
   await expect(root).toHaveAttribute('data-theme', 'dark')
-  await page.getByRole('button', { name: '简体中文' }).click()
-  await page.getByRole('button', { name: '切换到浅色模式' }).click()
+  await preference(page, '简体中文')
+  await preference(page, '切换到浅色模式')
   await expect(root).toHaveAttribute('data-theme', 'light')
   await expect(page.getByText('开发预览')).toBeVisible()
   expect(external).toEqual([])
@@ -45,9 +50,9 @@ test('small screen and blocked storage still allow switching', async ({ page }) 
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: 'English' }).click()
+  await preference(page, 'English')
   await expect(page.getByRole('heading')).toHaveText('Family archive')
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await preference(page, 'Switch to dark theme')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('footer')).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)

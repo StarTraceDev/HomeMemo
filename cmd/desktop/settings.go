@@ -1,3 +1,5 @@
+// 存储位置选择与迁移授权。Storage selection and relocation authorization.
+
 package main
 
 import (
@@ -40,13 +42,14 @@ func (a *Access) Settings(token string, english bool) Reply {
 		return Reply{Code: "cancelled"}
 	}
 	// 确认后阻止导入、写入和关闭与复制交错。此时不再等待任何原生对话框。
+	a.moving.Store(true)
+	defer a.moving.Store(false)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.service != s {
 		return Reply{Code: "locked"}
 	}
-	a.moving.Store(true)
-	defer a.moving.Store(false)
+	a.playback.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
 	next, err := s.Relocate(ctx, token, parent)
@@ -59,7 +62,6 @@ func (a *Access) Settings(token string, english bool) Reply {
 	if err != nil {
 		return failure(err)
 	}
-	a.playback.stop()
 	a.checked = restoreSelection{}
 	if a.restored != nil {
 		a.restored.Close()

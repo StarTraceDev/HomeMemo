@@ -1,3 +1,5 @@
+// 加密归档导出测试。Encrypted archive export tests.
+
 import { expect, test } from '@playwright/test'
 
 test('backup clears passphrases and requires consent for the current recipient', async ({ page }) => {

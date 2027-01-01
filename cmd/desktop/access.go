@@ -1,3 +1,5 @@
+// 登录、锁定与会话入口。Sign-in, locking and session access.
+
 package main
 
 import (
@@ -21,26 +23,31 @@ import (
 
 // Access 向内嵌页面提供登录和受保护的人物操作。选目录期间保持未连接状态。
 type Access struct {
-	moving        atomic.Bool
-	settings      func(string, bool) (string, error)
-	checked       restoreSelection
-	restored      *database.DB
-	pickRestore   func() (string, string, error)
-	backupMu      sync.Mutex
-	pickKey       func() (string, error)
-	pickBackup    func() (string, error)
-	pickReader    func() (string, error)
-	playback      playback
-	pickRecording func() (string, error)
-	importMu      sync.Mutex
-	pickPhoto     func() (string, error)
-	pickVideo     func() (string, error)
-	mu            sync.RWMutex
-	service       *auth.Service
+	moving          atomic.Bool
+	preferencesOpen atomic.Bool
+	settings        func(string, bool) (string, error)
+	checked         restoreSelection
+	restored        *database.DB
+	pickRestore     func() (string, string, error)
+	backupMu        sync.Mutex
+	pickKey         func() (string, error)
+	pickBackup      func() (string, error)
+	pickReader      func() (string, error)
+	playback        playback
+	pickRecording   func() (string, error)
+	importMu        sync.Mutex
+	pickPhoto       func() (string, error)
+	pickVideo       func() (string, error)
+	mu              sync.RWMutex
+	service         *auth.Service
 }
 
 // Reply 仅在成功时携带对应操作的数据，失败只返回语言无关的代码。
 type Reply struct {
+	Offers        *[]database.Offer      `json:"offers,omitempty"`
+	RecoveryCode  string                 `json:"recoveryCode,omitempty"`
+	TrashItems    *[]database.TrashItem  `json:"trash,omitempty"`
+	Upload        *database.Upload       `json:"upload,omitempty"`
 	Losses        *[]audience.Loss       `json:"losses,omitempty"`
 	Branch        *[]audience.BranchLink `json:"branch,omitempty"`
 	Directory     *audience.Directory    `json:"directory,omitempty"`
@@ -91,7 +98,11 @@ func (a *Access) detach() {
 }
 
 func (a *Access) call(fn func(context.Context, *auth.Service) Reply) Reply {
-	a.mu.RLock()
+	// 迁移时拒绝请求，避免旧操作在回滚后重放。
+	// Reject requests during migration instead of replaying them after rollback.
+	if a.moving.Load() || !a.mu.TryRLock() {
+		return Reply{Code: "storageBusy"}
+	}
 	defer a.mu.RUnlock()
 	if a.service == nil {
 		return Reply{Code: "starting"}
@@ -333,5 +344,19 @@ func (a *Access) SaveStory(token string, e story.Entry) Reply {
 			return failure(err)
 		}
 		return Reply{Code: "ok", Story: &saved}
+	})
+}
+
+// Trash 撤销当前播放票据。Invalidate playback when recycling media.
+func (a *Access) Trash(token string, r database.TrashRequest) Reply {
+	return a.call(func(ctx context.Context, s *auth.Service) Reply {
+		items, err := s.Trash(ctx, token, r)
+		if err != nil {
+			return failure(err)
+		}
+		if r.Action != "list" {
+			a.playback.stop()
+		}
+		return Reply{Code: "ok", TrashItems: &items}
 	})
 }

@@ -1,3 +1,6 @@
+// 人物档案的查询和编辑测试。Person lookup and editing tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('same-name profiles keep separate identities across edits, language changes and lock', async ({ page, context }) => {
@@ -53,6 +56,7 @@ test('same-name profiles keep separate identities across edits, language changes
   await page.keyboard.type('Mock')
   await page.keyboard.press('Tab')
   await page.getByLabel('别名与乳名').fill('夏夏\n阿夏')
+  await page.getByRole('button', { name: '约略日期或农历' }).first().click()
   await page.getByLabel('出生日期').fill('约 1990 年')
   await page.getByLabel('出生地').fill('云山镇')
   await page.getByRole('button', { name: '选择肖像' }).click()
@@ -86,7 +90,7 @@ test('same-name profiles keep separate identities across edits, language changes
   await youth.selectOption('')
   await page.getByRole('button', { name: '移除曾居地' }).click()
   await page.getByLabel('别名与乳名').fill('小夏')
-  await page.getByRole('button', { name: 'English' }).click()
+  await preference(page, 'English')
   await expect(page.getByLabel('Aliases and nicknames')).toHaveValue('小夏')
   await page.setViewportSize({ width: 320, height: 600 })
   await page.getByRole('button', { name: 'Save person' }).click()
@@ -94,7 +98,7 @@ test('same-name profiles keep separate identities across edits, language changes
   await expect(page.locator('.portraits img')).toHaveCount(0)
   await expect(rows.filter({ hasText: '小夏' })).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
-  await page.getByRole('button', { name: '简体中文' }).click()
+  await preference(page, '简体中文')
   await page.getByRole('button', { name: '锁定档案' }).click()
   await expect(page.getByText(/Mock|小夏/)).toHaveCount(0)
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(/Mock|小夏|test-key/)

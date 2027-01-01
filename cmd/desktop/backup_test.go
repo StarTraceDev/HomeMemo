@@ -1,3 +1,5 @@
+// 加密归档导出测试。Encrypted archive export tests.
+
 package main
 
 import (

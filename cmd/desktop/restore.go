@@ -1,3 +1,5 @@
+// 备份恢复与目录切换。Backup restoration and folder activation.
+
 package main
 
 import (

@@ -1,5 +1,7 @@
 //go:build production && !darwin && (!windows || wv2runtime.error)
 
+// 桌面安装与系统目录对话框。Windows and Linux setup and native folder dialogs.
+
 package main
 
 import (
@@ -77,9 +79,9 @@ func runDesktop(app *options.App) error {
 
 // Windows 和 Linux 由系统提供独立的设置、目录选择和二次确认窗口。
 func settingsWindow(ctx context.Context, path string, english bool) (string, error) {
-	title, body, prompt, confirm := "设置 · 存储位置", "当前数据文件夹\n"+path+"\n\n要更改存储位置吗？", "选择新位置的上级文件夹", "复制到以下新目录并切换？\n原目录会保留。请使用本机或直连磁盘，避免云同步目录。完成后需重新登录。\n\n"
+	title, body, prompt, confirm := "设置 · 存储位置", "当前数据文件夹\n"+path+"\n\n要更改存储位置吗？", "选择新位置的上级文件夹", "复制到以下新目录并切换？\n原目录会保留。请使用本机或直连磁盘，避免云同步目录。若上次复制中断，新目录将带唯一后缀。完成后需重新登录。\n\n"
 	if english {
-		title, body, prompt, confirm = "Settings · Storage", "Current data folder\n"+path+"\n\nChange the storage location?", "Choose a new parent folder", "Copy to this new folder and switch?\nThe old folder will be kept. Use a local or attached drive outside cloud sync. Sign in again after the switch.\n\n"
+		title, body, prompt, confirm = "Settings · Storage", "Current data folder\n"+path+"\n\nChange the storage location?", "Choose a new parent folder", "Copy to this new folder and switch?\nThe old folder will be kept. Use a local or attached drive outside cloud sync. After an interruption a unique suffix is added. Sign in again after the switch.\n\n"
 	}
 	ask := func(message string) (bool, error) {
 		answer, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: title, Message: message, DefaultButton: "No"})

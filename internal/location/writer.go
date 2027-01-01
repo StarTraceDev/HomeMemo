@@ -1,3 +1,5 @@
+// 单实例写锁与目录身份核对。Single-writer locks and directory identity checks.
+
 package location
 
 import (
@@ -61,6 +63,7 @@ func Acquire(settings string) (*Writer, error) {
 	w, err := acquireFolder(f)
 	if err == nil {
 		w.settings = settings
+		clearPending(f)
 	}
 	return w, err
 }

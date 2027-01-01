@@ -1,3 +1,5 @@
+// 数据库升级与回滚。Schema upgrades and rollback.
+
 package database
 
 import (

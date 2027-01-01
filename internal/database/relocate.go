@@ -1,3 +1,5 @@
+// 档案原件复制及目标校验。Original file copying and destination checks.
+
 package database
 
 import (
@@ -42,7 +44,7 @@ func (d *DB) Relocate(ctx context.Context, parent string) (result *DB, err error
 			return err
 		}
 		var size uint64
-		if err = d.sql.QueryRowContext(ctx, "SELECT coalesce(sum(size),0) FROM blob").Scan(&size); err != nil {
+		if err = d.sql.QueryRowContext(ctx, "SELECT coalesce(sum(size),0)+(SELECT coalesce(sum(received),0) FROM upload WHERE asset_id IS NULL) FROM blob").Scan(&size); err != nil {
 			return err
 		}
 		if err = photo.CheckSpace(folder, size); err != nil {
@@ -53,6 +55,13 @@ func (d *DB) Relocate(ctx context.Context, parent string) (result *DB, err error
 			return err
 		}
 		if err = copyPages(ctx, d.sql, stage.sql); err != nil {
+			return err
+		}
+		// 预览缓存不复制。保留已取消和失败的任务，重建已发布的预览。
+		// Derived files stay behind. Rebuild published previews, respecting cancellations.
+		if _, err = stage.sql.ExecContext(ctx, `DELETE FROM rendition;
+			UPDATE job SET state='queued', progress=0, lease_until=NULL, error='', updated_at=CURRENT_TIMESTAMP
+			WHERE kind='video_preview' AND state IN ('running','done')`); err != nil {
 			return err
 		}
 		rows, err := stage.sql.QueryContext(ctx, "SELECT digest,size FROM blob")
@@ -74,7 +83,10 @@ func (d *DB) Relocate(ctx context.Context, parent string) (result *DB, err error
 				return err
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return stage.copyPending(ctx, source, originals)
 	}, func(next *DB) error {
 		var integrity string
 		if err := next.sql.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&integrity); err != nil {

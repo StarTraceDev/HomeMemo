@@ -1,3 +1,5 @@
+// 资料受众与授权名单测试。Access lists and sharing rules tests.
+
 import { test, expect } from '@playwright/test'
 
 test('preview resets on policy edits and the viewer cannot use the owner interface', async ({ page }) => {
@@ -70,6 +72,7 @@ test('preview resets on policy edits and the viewer cannot use the owner interfa
   await expect(page.locator('.homes')).toContainText('山前小院')
   await expect(page.getByText(/合成门牌/)).toHaveCount(0)
   await expect(page.locator('.homes img')).toHaveCount(0)
+  await page.getByRole('button', { name: '约略日期或农历' }).first().click()
   await page.getByLabel('开始日期').fill('1990')
   await button('保存关系日期').click()
   await expect(page.getByRole('status')).toContainText('已保存')

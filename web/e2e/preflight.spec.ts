@@ -1,3 +1,5 @@
+// 备份检查与恢复前验证测试。Backup inspection and restore validation tests.
+
 import { expect, test } from '@playwright/test'
 
 test('empty setup can inspect a backup and retry without writing a new account', async ({ page }) => {

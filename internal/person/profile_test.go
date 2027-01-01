@@ -1,3 +1,5 @@
+// 人物字段与历史日期校验测试。Person field and historical date validation tests.
+
 package person
 
 import "testing"

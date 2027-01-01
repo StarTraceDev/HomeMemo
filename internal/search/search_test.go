@@ -1,3 +1,5 @@
+// 中文分词与全文检索测试。Chinese tokenization and full-text search tests.
+
 package search
 
 import (

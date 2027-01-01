@@ -1,3 +1,5 @@
+// SQLite档案打开与完整性检查测试。SQLite archive startup and integrity checks tests.
+
 package database
 
 import (
@@ -7,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/StarTraceDev/HomeMemo/internal/location"
@@ -59,7 +62,7 @@ func TestOpenReopen(t *testing.T) {
 		if scalar(t, db.sql, "PRAGMA journal_mode") != "wal" || scalar(t, db.sql, "SELECT id FROM archive") != f.ID {
 			t.Fatal("wrong archive or journal")
 		}
-		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != "14" {
+		if scalar(t, db.sql, "SELECT count(*) FROM schema_migrations") != strconv.Itoa(len(migrations.SQL())) {
 			t.Fatal("unexpected migration history")
 		}
 		db.sql.SetMaxIdleConns(0)

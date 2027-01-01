@@ -1,8 +1,13 @@
+// 备份恢复与目录切换测试。Backup restoration and folder activation tests.
+
 package main
 
 import (
+	"crypto/sha256"
 	"image"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -22,6 +27,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 	const pass = "synthetic credentials first"
 	const fresh = "other synthetic credentials"
 	const phrase = "private example archive key"
+	stores := map[*Access]*database.DB{}
 	open := func(settings string) *Access {
 		w, err := location.Acquire(settings)
 		if err != nil {
@@ -33,6 +39,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		}
 		a := &Access{}
 		a.attach(db)
+		stores[a] = db
 		t.Cleanup(func() { a.detach(); db.Close() })
 		return a
 	}
@@ -52,7 +59,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		t.Fatal(r.Code)
 	}
 	wav := filepath.Join(t.TempDir(), "故事.wav")
-	if err := os.WriteFile(wav, append([]byte("RIFF0000WAVE"), make([]byte, 72)...), 0600); err != nil {
+	if err := os.WriteFile(wav, syntheticWAV(), 0600); err != nil {
 		t.Fatal(err)
 	}
 	a.pickRecording = func() (string, error) { return wav, nil }
@@ -129,6 +136,15 @@ func TestRestoreRoundTrip(t *testing.T) {
 		}
 		return filepath.Join(dest, r.BackupFolder)
 	}
+	code := a.Recovery(tok, "issue", pass).RecoveryCode
+	if code == "" || a.Recovery(tok, "activate", code).Code != "ok" {
+		t.Fatal("recovery setup")
+	}
+	tok = a.Unlock(pass).Token
+	deleted := a.SaveStory(tok, story.Entry{Title: "回收站样例", Body: "不可出现在普通列表"}).Story
+	if deleted == nil || a.Trash(tok, database.TrashRequest{Action: "move", Kind: "story", ID: deleted.ID, Confirm: true}).Code != "ok" {
+		t.Fatal("trash setup")
+	}
 	original := export(a, tok)
 	identity := filepath.Join(keys, key.BackupFolder, "key.age")
 	picker := func() (string, string, error) { return original, identity, nil }
@@ -148,6 +164,13 @@ func TestRestoreRoundTrip(t *testing.T) {
 		t.Fatal(r.Code)
 	}
 	second := export(a, tok)
+	// 关闭原实例，只用交接介质继续。No access to the source service during recovery.
+	archiveID := a.Archive(tok).Archive
+	people, links, library := a.People(tok).People, a.Relationships(tok, x).Relationships, a.Stories(tok).Library
+	a.detach()
+	if err := stores[a].Close(); err != nil {
+		t.Fatal(err)
+	}
 	replacement := original + "-original"
 	if err := os.Rename(original, replacement); err != nil {
 		t.Fatal(err)
@@ -189,8 +212,24 @@ func TestRestoreRoundTrip(t *testing.T) {
 	}
 	b.detach()
 	c := open(settings)
+	if c.Recover(code, pass, pass).Code != "denied" {
+		t.Fatal("old recovery credential restored")
+	}
 	token := c.Unlock(fresh).Token
-	if token == "" || a.Archive(tok).Archive != c.Archive(token).Archive {
+	trash := c.Trash(token, database.TrashRequest{Action: "list"}).TrashItems
+	if trash == nil || len(*trash) != 1 || (*trash)[0].ID != deleted.ID {
+		t.Fatal("trash lost")
+	}
+	stream := c.PlayRecording(token, id).Stream
+	if stream == "" {
+		t.Fatal("recording unavailable")
+	}
+	res := httptest.NewRecorder()
+	c.media(http.NotFoundHandler()).ServeHTTP(res, httptest.NewRequest("GET", stream, nil))
+	if res.Code != 200 || sha256.Sum256(res.Body.Bytes()) != sha256.Sum256(syntheticWAV()) {
+		t.Fatal("restored audio mismatch")
+	}
+	if token == "" || archiveID != c.Archive(token).Archive {
 		t.Fatal("archive mismatch")
 	}
 	d := c.Audiences(token).Directory
@@ -200,7 +239,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 	if c.UnlockMember("member", pass).Code == "ok" {
 		t.Fatal("restored viewer bypassed re-verification")
 	}
-	if !reflect.DeepEqual(a.People(tok).People, c.People(token).People) || !reflect.DeepEqual(a.Relationships(tok, x).Relationships, c.Relationships(token, x).Relationships) || !reflect.DeepEqual(a.Stories(tok).Library, c.Stories(token).Library) {
+	if !reflect.DeepEqual(people, c.People(token).People) || !reflect.DeepEqual(links, c.Relationships(token, x).Relationships) || !reflect.DeepEqual(library, c.Stories(token).Library) {
 		t.Fatal("different after reopening")
 	}
 	if found := c.Search(token, timeline.Query{Text: "口述"}); found.Code != "ok" || found.Search == nil || found.Search.Total != 1 || len(found.Search.Stories) != 1 || found.Search.Stories[0].Date != "约 1960 年" {

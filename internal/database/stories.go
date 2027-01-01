@@ -1,3 +1,5 @@
+// 家庭故事和有序附件。Family stories and ordered attachments.
+
 package database
 
 import (
@@ -6,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/StarTraceDev/HomeMemo/internal/photo"
 	"github.com/StarTraceDev/HomeMemo/internal/story"
 	"github.com/google/uuid"
 )
@@ -19,7 +22,7 @@ func (d *DB) Stories(ctx context.Context, archive, owner string) (story.Library,
 	}
 	defer tx.Rollback()
 	out := story.Library{Stories: []story.Entry{}, Media: []story.Media{}}
-	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.original_name,b.format FROM asset a JOIN blob b USING(digest)
+	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.original_name,b.format FROM visible_asset a JOIN blob b USING(digest)
  WHERE a.owner_id=? ORDER BY a.rowid DESC`, owner)
 	if err != nil {
 		return empty, err
@@ -38,10 +41,10 @@ func (d *DB) Stories(ctx context.Context, archive, owner string) (story.Library,
 	entries, err := tx.QueryContext(ctx, `SELECT s.id,s.revision,r.title,r.body,json_extract(r.occurred,'$.original'),r.place,coalesce(n.id,''),
  (SELECT json_group_array(p.id ORDER BY l.position) FROM story_person l JOIN person p ON p.id=l.person_id
  WHERE l.story_id=s.id AND l.revision=s.revision AND p.archive_id=?),
- (SELECT json_group_array(a.id ORDER BY l.position) FROM story_asset l JOIN asset a ON a.id=l.asset_id
+ (SELECT json_group_array(a.id ORDER BY l.position) FROM story_asset l JOIN visible_asset a ON a.id=l.asset_id
  WHERE l.story_id=s.id AND l.revision=s.revision AND a.owner_id=s.owner_id),
  (SELECT json_group_array(t.name ORDER BY t.name) FROM story_tag st JOIN tag t ON t.id=st.tag_id WHERE st.story_id=s.id)
- FROM story s JOIN story_revision r ON r.story_id=s.id AND r.revision=s.revision
+ FROM visible_story s JOIN story_revision r ON r.story_id=s.id AND r.revision=s.revision
  LEFT JOIN person n ON n.id=r.narrator_id AND n.archive_id=?
  WHERE s.owner_id=? ORDER BY r.rowid DESC`, archive, archive, owner)
 	if err != nil {
@@ -95,6 +98,45 @@ func (d *DB) SaveStory(ctx context.Context, archive, owner string, e story.Entry
 	if err != nil {
 		return empty, err
 	}
+	var recording *photo.Staged
+	committed := false
+	if e.Narration != "" {
+		u, err := d.UploadStatus(ctx, owner, e.Narration)
+		if err != nil || u.Offset != u.Info.Size {
+			return empty, story.ErrReference
+		}
+		kind, err := photo.UploadKind(u.Info.Name, u.Info.Size)
+		if err != nil || kind != "audio" {
+			return empty, story.ErrReference
+		}
+		if u.Asset != "" {
+			for _, id := range e.Assets {
+				if id == u.Asset {
+					return empty, story.ErrReference
+				}
+			}
+			e.Assets = append(e.Assets, u.Asset)
+		} else {
+			recording, err = d.uploadStage(u)
+			if err != nil {
+				return empty, err
+			}
+			defer func() {
+				if committed {
+					recording.Close()
+				} else {
+					recording.Pause()
+				}
+			}()
+			if _, err := recording.InspectUpload(ctx); err != nil {
+				return empty, err
+			}
+			if err := recording.Publish(ctx); err != nil {
+				return empty, err
+			}
+		}
+		e.Narration = ""
+	}
 	encoded, err := json.Marshal(date)
 	if err != nil {
 		return empty, err
@@ -111,7 +153,7 @@ func (d *DB) SaveStory(ctx context.Context, archive, owner string, e story.Entry
 			return empty, err
 		}
 	} else {
-		result, err := tx.ExecContext(ctx, "UPDATE story SET revision=revision+1 WHERE id=? AND owner_id=? AND revision=?", e.ID, owner, e.Revision)
+		result, err := tx.ExecContext(ctx, "UPDATE story SET revision=revision+1 WHERE id=? AND owner_id=? AND revision=? AND id IN (SELECT id FROM visible_story)", e.ID, owner, e.Revision)
 		if err != nil {
 			return empty, err
 		}
@@ -153,8 +195,15 @@ func (d *DB) SaveStory(ctx context.Context, archive, owner string, e story.Entry
 			return empty, err
 		}
 	}
+	// 故事校验失败时一同回滚录音记录。Roll back the recording and story together on conflict.
+	if recording != nil {
+		if err := registerMedia(ctx, tx, owner, recording); err != nil {
+			return empty, err
+		}
+		e.Assets = append(e.Assets, recording.ID)
+	}
 	for i, id := range e.Assets {
-		if err := requireLink(tx.ExecContext(ctx, `INSERT INTO story_asset SELECT ?,?,?,id FROM asset WHERE id=? AND owner_id=?`, e.ID, e.Revision, i, id, owner)); err != nil {
+		if err := requireLink(tx.ExecContext(ctx, `INSERT INTO story_asset SELECT ?,?,?,id FROM visible_asset WHERE id=? AND owner_id=?`, e.ID, e.Revision, i, id, owner)); err != nil {
 			return empty, err
 		}
 	}
@@ -190,5 +239,6 @@ func (d *DB) SaveStory(ctx context.Context, archive, owner string, e story.Entry
 	if err := tx.Commit(); err != nil {
 		return empty, err
 	}
+	committed = true
 	return e, nil
 }

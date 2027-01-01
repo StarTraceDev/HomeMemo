@@ -1,5 +1,7 @@
 //go:build !production || (windows && !wv2runtime.error)
 
+// 桌面构建条件提示。Desktop build prerequisite diagnostics.
+
 package main
 
 import "log"

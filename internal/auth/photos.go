@@ -1,3 +1,5 @@
+// 照片导入、列表与预览。Photo import, listing and previews.
+
 package auth
 
 import (
@@ -49,4 +51,10 @@ func (s *Service) PhotoPreview(ctx context.Context, token, id string, large bool
 		return nil, check
 	}
 	return data, err
+}
+
+// CanPreview 重新核验离线条目的授权与存在性。Recheck visibility and existence after reconnection.
+func (s *Service) CanPreview(ctx context.Context, token, id string) bool {
+	owner, err := s.MediaOwner(ctx, token, id)
+	return err == nil && s.db.HasAsset(ctx, owner, id)
 }

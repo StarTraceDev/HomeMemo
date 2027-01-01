@@ -1,3 +1,5 @@
+// 只读阅读包导出测试。Offline reading copy export tests.
+
 import { expect, test } from '@playwright/test'
 
 test('offline reader requires fresh consent and only exports checked attachments', async ({ page }) => {

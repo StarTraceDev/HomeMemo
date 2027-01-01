@@ -1,3 +1,5 @@
+// 一致性档案交换与校验测试。Consistent archive exchange and validation tests.
+
 package database
 
 import (

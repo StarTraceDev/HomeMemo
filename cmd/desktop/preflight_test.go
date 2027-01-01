@@ -1,3 +1,5 @@
+// 备份检查与恢复前验证测试。Backup inspection and restore validation tests.
+
 package main
 
 import (

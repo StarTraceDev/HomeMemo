@@ -1,3 +1,5 @@
+// 档案交换格式与字段映射。Archive format and field mappings.
+
 package database
 
 import (
@@ -13,7 +15,7 @@ import (
 const batchSize = 64
 
 // 只导出明确列举的业务字段。账号保留归属与角色，不含登录凭据。
-const currentFormat = 7
+const currentFormat = 8
 
 type entity struct{ table, columns string }
 
@@ -64,6 +66,9 @@ var videoEntities = func() []entity {
 }()
 
 func recordTables(format int) []entity {
+	if format == 8 {
+		return append(slices.Clone(videoEntities), entity{"trash", "kind,item_id,owner_id,deleted_at"})
+	}
 	if format == 7 {
 		return videoEntities
 	}
@@ -195,7 +200,7 @@ func recordSchema(table, columns string) ([]byte, error) {
 	for _, key := range keys {
 		var kind any = "string"
 		switch key {
-		case "revision", "created_version", "position", "size", "width", "height", "duration_ms":
+		case "revision", "created_version", "position", "size", "width", "height", "duration_ms", "deleted_at":
 			kind = "integer"
 		case "aliases", "approved":
 			kind = "array"

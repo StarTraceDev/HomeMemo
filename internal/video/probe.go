@@ -1,3 +1,5 @@
+// 媒体格式与尺寸探测。Media format and dimension checks.
+
 package video
 
 import (

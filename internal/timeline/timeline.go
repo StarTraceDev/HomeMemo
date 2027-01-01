@@ -1,3 +1,5 @@
+// 分组时间线与检索结果。Timeline groups and search results.
+
 // Package timeline 定义按日期精度分组的时间线与中文检索结果。
 package timeline
 

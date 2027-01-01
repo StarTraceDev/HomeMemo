@@ -1,3 +1,5 @@
+// 备份密钥与口令保护。Backup keys and passphrase protection.
+
 package backup
 
 import (

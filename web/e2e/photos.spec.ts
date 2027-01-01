@@ -1,3 +1,6 @@
+// 照片导入、列表与预览测试。Photo import, listing and previews tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('offline photo selection, disk failure, retry, duplicate and lock', async ({ page, context }) => {
@@ -60,7 +63,7 @@ test('offline photo selection, disk failure, retry, duplicate and lock', async (
   await expect(dialog).toHaveCount(0)
   await expect(buttons.first()).toBeFocused()
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.getByRole('button', { name: 'English' }).click()
+  await preference(page, 'English')
   await page.getByRole('button', { name: /Preview 合照/ }).first().click()
   await expect(dialog.locator('img')).toBeVisible()
   await dialog.getByRole('button', { name: 'Close' }).click()

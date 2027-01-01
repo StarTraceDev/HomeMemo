@@ -1,3 +1,5 @@
+// 备份检查与恢复前验证。Backup inspection and restore validation.
+
 package auth
 
 import (

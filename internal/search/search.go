@@ -1,3 +1,5 @@
+// 中文分词与全文检索。Chinese tokenization and full-text search.
+
 // Package search 提供离线中文分词与 FTS5 查询构造。
 // 索引把汉字拆成单字与相邻双字词项，分别写入不同列，查询按同样规则组合，
 // 使“高”“奶奶”“老宅厨房”等不同长度的查询都不依赖外部分词服务或 trigram。

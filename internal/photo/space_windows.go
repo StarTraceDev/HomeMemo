@@ -1,3 +1,5 @@
+// 磁盘可用空间检查。Available disk space checks.
+
 package photo
 
 import (

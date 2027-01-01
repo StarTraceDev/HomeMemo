@@ -1,3 +1,5 @@
+// 只读阅读包导出。Offline reading copy export.
+
 package auth
 
 import (

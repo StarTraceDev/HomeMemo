@@ -1,3 +1,5 @@
+// 分组时间线与检索结果。Timeline groups and search results.
+
 package main
 
 import (

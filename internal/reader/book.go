@@ -1,3 +1,5 @@
+// 离线阅读包内容选择。Offline reading copy selection.
+
 // Package reader 把明确选择的故事整理成不依赖服务和脚本的阅读包。
 package reader
 

@@ -1,3 +1,5 @@
+// 加密归档导出。Encrypted archive export.
+
 // Package backup 将归档流直接写入 age 密文，暂存目录不包含明文载荷。
 package backup
 

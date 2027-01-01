@@ -1,3 +1,5 @@
+// 存储位置选择与迁移授权。Storage selection and relocation authorization.
+
 package auth
 
 import (

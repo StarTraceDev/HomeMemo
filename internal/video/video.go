@@ -1,3 +1,5 @@
+// 视频原件与预览访问。Video originals and preview access.
+
 // Package video 识别视频容器，并调用独立的 FFprobe 与 FFmpeg 进程生成受限的预览和海报。
 // 本包不访问数据库，不向界面暴露磁盘路径，原件始终只读。
 package video
@@ -33,7 +35,7 @@ var (
 
 const (
 	// MaxBytes 是单个视频原件上限，与备份和恢复的单文件上限一致。
-	MaxBytes = 2 << 30
+	MaxBytes = 10 << 30
 	// MaxDuration 是允许探测和转码的单段时长上限。
 	MaxDuration = 4 * time.Hour
 	// PreviewWidth 和 PreviewHeight 限制 MP4 预览的最大画面。

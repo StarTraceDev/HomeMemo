@@ -1,3 +1,5 @@
+// 加密归档导出。Encrypted archive export.
+
 package main
 
 import (

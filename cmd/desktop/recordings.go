@@ -1,3 +1,5 @@
+// 录音导入与受控播放。Recording import and authorized playback.
+
 package main
 
 import (
@@ -72,7 +74,10 @@ type guardedReader struct {
 }
 
 func (g guardedReader) Read(buf []byte) (int, error) {
-	if g.playback.lookup().path != g.path {
+	// 等待读取完成后才允许切换。Drain each read before invalidating the stream.
+	g.playback.mu.Lock()
+	defer g.playback.mu.Unlock()
+	if g.playback.current.path != g.path {
 		return 0, auth.ErrLocked
 	}
 	return g.ReadSeeker.Read(buf)
@@ -94,7 +99,10 @@ func (a *Access) media(next http.Handler) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		a.mu.RLock()
+		if a.moving.Load() || !a.mu.TryRLock() {
+			http.Error(w, "Archive busy", http.StatusServiceUnavailable)
+			return
+		}
 		s := a.service
 		if s == nil {
 			a.mu.RUnlock()

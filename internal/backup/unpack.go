@@ -1,3 +1,5 @@
+// 备份解密和解包校验。Backup decryption and extraction checks.
+
 package backup
 
 import (

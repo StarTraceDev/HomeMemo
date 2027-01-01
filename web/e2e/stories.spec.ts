@@ -1,3 +1,6 @@
+// 家庭故事和有序附件测试。Family stories and ordered attachments tests.
+
+import { preference } from './preferences'
 import { expect, test } from '@playwright/test'
 
 test('offline story keeps its wording, order and conflicted draft', async ({ page, context }) => {
@@ -33,6 +36,7 @@ test('offline story keeps its wording, order and conflicted draft', async ({ pag
   await click('写故事')
   await page.getByLabel('标题').fill('厨房里的晚饭')
   await page.getByLabel('正文').fill('<b>口述</b>')
+  await page.getByRole('button', { name: '约略日期或农历' }).first().click()
   await page.getByLabel('故事日期').fill('约 1990 年')
   await page.getByLabel('地点', { exact: true }).fill('老宅厨房')
   await page.getByLabel('标签', { exact: true }).fill('老宅，厨房')
@@ -55,7 +59,7 @@ test('offline story keeps its wording, order and conflicted draft', async ({ pag
   await expect(page.getByRole('alert')).toContainText('草稿')
   await expect(page.getByLabel('正文')).toHaveValue('保留草稿')
   await page.setViewportSize({ width: 320, height: 640 })
-  await click('English')
+  await preference(page, 'English')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await click('Save as a new story')
   await expect(page.getByRole('article')).toContainText('保留草稿')

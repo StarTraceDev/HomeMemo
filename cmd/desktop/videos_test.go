@@ -1,3 +1,5 @@
+// 视频原件与预览访问测试。Video originals and preview access tests.
+
 package main
 
 import (

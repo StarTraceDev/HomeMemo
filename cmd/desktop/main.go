@@ -1,5 +1,7 @@
 //go:build production && (!windows || wv2runtime.error)
 
+// 应用启动与退出。Application startup and shutdown.
+
 package main
 
 import (

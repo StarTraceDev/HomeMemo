@@ -1,5 +1,7 @@
 //go:build production
 
+// 生产环境静态资源。Production assets.
+
 package main
 
 import (

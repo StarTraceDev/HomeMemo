@@ -1,5 +1,7 @@
 //go:build production
 
+// 安装、目录选择与设置窗口。macOS installation, folder selection and preferences.
+
 package main
 
 /*
@@ -7,6 +9,7 @@ package main
 int showSetup(const char *, const char *, const char *, const char *);
 char *chooseDirectory(const char *);
 char *storagePanel(const char *, int);
+int preferencesPanel(int);
 int readOnlyMount(unsigned);
 int installExclusive(const char *, const char *);
 */
@@ -284,4 +287,23 @@ func settingsWindow(_ context.Context, path string, english bool) (string, error
 	}
 	defer C.free(unsafe.Pointer(chosen))
 	return C.GoString(chosen), nil
+}
+
+// Preferences 只传递显示状态。Data actions still require a separate authenticated request.
+func (a *Access) Preferences(english, dark, admin, linked, blocked bool) map[string]bool {
+	if !a.preferencesOpen.CompareAndSwap(false, true) {
+		return nil
+	}
+	defer a.preferencesOpen.Store(false)
+	if a.moving.Load() {
+		return nil
+	}
+	var flags C.int
+	for bit, on := range []bool{english, dark, admin, linked, blocked} {
+		if on {
+			flags |= 1 << bit
+		}
+	}
+	result := int(C.preferencesPanel(flags))
+	return map[string]bool{"english": result&1 != 0, "dark": result&2 != 0, "profile": result>>2 == 1, "storage": result>>2 == 2}
 }

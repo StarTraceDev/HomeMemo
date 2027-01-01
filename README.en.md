@@ -17,11 +17,11 @@ The back of a photo reads “Around 1990, in the kitchen at home.” Who was sta
 
 ## Try a photo and a recording
 
-1. **Choose an archive folder** on a local volume that supports hard links. Set an administrator password on first launch. On Mac, you can also choose the folder during installation. Only one app instance can write to an archive at a time.
+1. **Choose an archive folder** on a local volume that supports hard links. Set an administrator password on first launch. Follow the setup prompt or open **Recovery code** in the sidebar, re-enter the password, write down the code offline and verify it within ten minutes. Activation locks the archive and revokes the old code. Reset a forgotten password from the sign-in screen and generate a new code after use. Recovery codes cannot decrypt backups. On Mac, you can also choose the folder during installation. Only one app instance can write to an archive at a time.
 2. **Create two profiles** and add a relationship. IDs distinguish people with the same name. Mark uncertain relationships for later review.
 3. **Open Photos** and import a picture. Select its thumbnail to enlarge it and press Esc to return. Retry individual previews if they fail.
 4. **Open Recordings** and import a clip. Play, pause or drag the seek bar. If the system cannot decode a saved recording, the archive keeps the original.
-5. **Write a family story**. In **Family stories**, enter a title and text. Add a place and a date such as “c. 1990”. Choose a narrator, link people, and arrange photos and recordings. Unlinking keeps the originals. If someone has already edited the story, you can save your draft as a separate story.
+5. **Write a family story**. In **Family stories**, enter a title and text. Add a place and a date such as “c. 1990”. Choose a narrator, link people, and arrange photos and recordings. Unlinking keeps the originals. If someone has already edited the story, you can save your draft as a separate story. Select **Record a narration** to record up to ten minutes. Listen, retake or cancel before saving. If microphone access is denied, choose a WAV, MP3 or M4A file up to 64 MiB. Audio is submitted when you save the story.
 6. **Share a story**. In **Family stories**, choose **Export reading copy**. Select each story and attachment. Review the text, dates, places and names, then choose a destination outside the archive. Copy the whole folder. Open `index.html` to browse by person or date, view photos and play recordings offline.
 
 > **Before sharing**, remember that this copy is unencrypted and cannot be recalled. It includes photo previews and mono WAV audio (up to 10 minutes total). It cannot restore your archive. Follow `README.txt` to verify the files against `SHA256SUMS`.
@@ -30,7 +30,7 @@ The back of a photo reads “Around 1990, in the kitchen at home.” Who was sta
 | --- | --- | --- |
 | Photos | JPEG, PNG | 64 MiB and 50 megapixels per image |
 | Recordings | WAV, MP3, M4A | 64 MiB per file, subject to local codec support |
-| Videos | MP4, MOV, M4V, MKV, WebM, AVI | 2 GiB and 4 hours per file; transcoding requires FFmpeg and FFprobe on this device |
+| Videos | MP4, MOV, M4V, MKV, WebM, AVI | 10 GiB and 4 hours per file; transcoding requires FFmpeg and FFprobe on this device |
 
 HomeMemo copies and verifies each original without changing the source. Identical files share one stored copy while each import keeps its own entry. The photo, video and recording lists each show the 20 most recent imports.
 
@@ -44,11 +44,17 @@ Videos can also be attached to family stories and played there. Members can play
 
 The device must provide `ffmpeg` and `ffprobe` (in the app folder, a `tools` subfolder or on PATH, or set `HOMEMEMO_FFMPEG` and `HOMEMEMO_FFPROBE`). This development preview does not bundle the media tools yet. Without them an imported video shows “video tools are missing”, keeps its original and can be retried after installing them.
 
-## Change the archive location
+## Settings and personal information
 
-Sign in as administrator in the desktop app and open **Settings** in the sidebar. On Mac, a separate window shows the current folder and available disk space. You can also open the folder in Finder.
+Open **Settings → Appearance** to change the language or theme. Sign in as administrator and choose **My profile** to edit the person linked to your account. If you have no linked profile, create a person and link yourself in access management. Exact dates use a calendar. Choose **Approximate or lunar date** to preserve a year, a date range or the original wording.
+
+### Change the archive location
+
+In the desktop app, choose **Settings → Storage → View or change location**. On Mac the storage window shows available space and can reveal the folder in Finder.
 
 Choose a new parent folder on a local or directly attached drive and confirm the destination. HomeMemo creates `HomeMemo Data`, copies the database and originals, then reopens and verifies the copy before switching. Keep both drives connected and sign in again when prompted. An existing folder of the same name will never be overwritten.
+
+During the copy, archive operations, playback and transcoding pause. After an interruption, restart with both drives connected. If the original is still selected, retry the move. A partial copy remains untouched and the retry uses a new folder with a unique suffix. If the verified destination is already active, continue using it.
 
 The old folder remains in place. Only the new location receives subsequent edits. Previews are rebuilt as needed. Earlier upgrade snapshots and files added outside the app stay in the original folder. Protect both copies as unencrypted family data.
 
@@ -76,6 +82,8 @@ In **Timeline**, browse stories for the whole family or one person. Entries are 
 
 Add comma-separated tags when writing or editing a story, up to 16 per story. Search matches names, nicknames or kinship terms stored as aliases (for example “Grandma”), story titles, text, places and tags, and can be combined with a person scope and a tag filter. For members, the shared timeline, search results and tag counts include only approved stories and update after access is revoked.
 
+Choose **Move to trash** on a story or media item to hide it from browsing, playback and search. Administrators can restore links from **Trash** in the sidebar for 30 days. Opening Trash clears expired items. Permanent deletion removes historical links and keeps originals referenced by other records. It cannot erase older backups, downloads or offline copies remotely.
+
 ## Share items on the same computer
 
 In **Sharing**, link your own profile, verify a relative’s identity and set up a read-only account. You cannot change the linked owner yourself. Each story, photo and recording starts out private. Choose individuals, close relatives, descendants or a branch. Add or exclude people, then preview and confirm the list. Exclusions take precedence. Close relatives include confirmed parents, children and explicitly recorded siblings.
@@ -84,7 +92,7 @@ Lock the archive and choose **Member sign-in** to see approved items. Sharing a 
 
 If a relationship edit would remove access, HomeMemo lists the affected members and item or relationship IDs before saving. Changing the form clears the review. HomeMemo checks the list again at confirmation and leaves the relationship unchanged if the list has changed.
 
-Under **Sharing → Branch management**, choose a branch founder and a verified member. Once appointed, the manager can see the names on confirmed parent-child links in that branch and edit their dates. New links are excluded. Each link can be managed by only one branch. Replacing or removing a manager ends that role. Stories and media still require separate permission. The administrator can review appointments, removals and date edits.
+Under **Sharing → Branch management**, choose a branch founder and a verified member. Once appointed, the manager can see the names on confirmed parent-child links in that branch and edit their dates. New links are excluded. Each link can be managed by only one branch. A replacement signs in separately, checks the branch ID and link count, and accepts the nomination. The current manager stays in office until acceptance. Withdraw and repeat the nomination if the scope changes. Stories and media still require separate permission. The administrator can review appointments, removals and date edits.
 
 ## Encrypted backups
 
@@ -121,7 +129,11 @@ Running `go run ./cmd/homememo` without arguments serves only the static start p
 go run -tags sqlite_fts5,production ./cmd/homememo -settings "$HOME/Library/Application Support/HomeMemo"
 ```
 
-Visit [127.0.0.1:8787](http://127.0.0.1:8787) and sign in as administrator or member. The server listens on loopback only. One session can be active at a time. A new login replaces the previous session, and sessions expire after 30 minutes. Manage people, relationships, stories and permissions, preview photos and play audio. Use the desktop app for file imports, reading copies, backups and restores. Press Ctrl+C to stop the server before reopening the desktop app.
+Visit [127.0.0.1:8787](http://127.0.0.1:8787) and sign in as administrator or member. The server listens on loopback only. One session can be active at a time. A new login replaces the previous session, and sessions expire after 30 minutes. Manage people, relationships, stories and permissions, preview photos and play audio. Use the desktop app for reading copies, backups and restores. Press Ctrl+C to stop the server before reopening the desktop app.
+
+Administrators can upload photos and recordings up to 64 MiB each and videos up to 10 GiB. Select the same file after a connection loss or service restart. The browser computes SHA-256 in chunks, then resumes at the acknowledged offset. A matching name, length and digest within your account reuse the upload. The server verifies the complete file before publishing it. Incomplete uploads stay on this computer and are excluded from backups.
+
+In the local browser, choose **Save preview** on a photo, recording or ready video. Wait for **Available offline** before disconnecting. **Offline favorites** shows the size of each saved preview and lets you remove individual items or clear the list. Keep the same tab open. The cache is limited to this sign-in, may be evicted by the browser and is cleared on lock. Access changes are checked on reconnection. After an offline reload, reconnect and sign in again.
 
 The [HTTP contract](contracts/openapi.json) describes same-origin requests, sessions and response fields. The server refuses to start if the configuration or original archive is missing.
 
@@ -153,16 +165,21 @@ The desktop window loads the bundled interface. The Go core checks the session f
 
 ```mermaid
 flowchart TB
-    UI["React 19 · TypeScript"] -->|Desktop calls| Bridge["Wails · cmd/desktop"]
+    UI["React 19 · TypeScript · Tailwind CSS"] -->|Desktop calls| Bridge["Wails · cmd/desktop"]
     UI -->|Audio byte ranges| Stream["Embedded media handler"]
-    UI --> Nav["Collapsible archive navigation · web/src/Sidebar"]
-    Nav --> Family["Family tree, close relatives and linked stories · web/src/kinship"]
-    Family --> Homes["Residences, photos and address sharing · web/src/Homes"]
-    Family --> Portraits["Portraits through the years · web/src/Portraits"]
-    UI --> Timeline["Timeline, tags and Chinese search · web/src/Timeline"]
-    UI --> HTTP["Loopback server · cmd/homememo"]
+    UI --> Nav["Collapsible archive navigation · web/src/app/Sidebar"]
+    Nav --> Family["Family tree, close relatives and linked stories · web/src/features/family/kinship"]
+    Family --> Homes["Residences, photos and address sharing · web/src/features/people/Homes"]
+    Family --> Portraits["Portraits through the years · web/src/features/people/Portraits"]
+    UI --> Timeline["Timeline, tags and Chinese search · web/src/features/timeline/Timeline"]
+    UI --> Offline["Offline previews · IndexedDB"]
+    UI --> HTTP["Loopback server · internal/httpapi"]
     Compose["Compose · 127.0.0.1:8787"] --> HTTP
+    HTTP --> Upload["Resumable uploads · 8 MiB"]
+    Upload --> Auth
     HTTP --> Auth
+    UI --> Preferences["Application settings · web/src/features/settings"]
+    Preferences --> Bridge
     Bridge --> Settings["Native storage settings · cmd/desktop"]
     Settings --> Auth
     Bridge --> Auth["Session and access checks · internal/auth"]
@@ -170,8 +187,11 @@ flowchart TB
     DB --> Audience["Item permissions and family relationships · internal/audience"]
     DB --> Review["Review access removals before saving"]
     DB --> Branch["Branch roles and change history"]
+    Auth --> Recovery["Administrator recovery and session revocation"]
+    Recovery --> DB
     Auth --> Reader["Offline reading copy · internal/reader"]
     Reader --> HTML["index.html · JPEG · WAV · SHA256SUMS"]
+    DB --> Trash["Trash and offline access checks"]
     DB --> Story["Story and date validation · internal/story"]
     Timeline --> Search["Local Chinese tokenizer and FTS5 index · internal/search"]
     Auth --> DB["Archive access · internal/database"]
@@ -187,12 +207,16 @@ flowchart TB
     Media --> Originals["originals/ · Photos and recordings"]
     Media --> Worker["Image worker process"]
     Worker -->|Rendered image| Media
+    DB --> Jobs["Video jobs · internal/video"]
+    Jobs --> Cache
     Media --> Cache["renditions/ · Rebuildable preview cache"]
 ```
 
 The archive core reads profiles, relationships, story revisions and media references from one SQLite snapshot. It verifies each original. Later imports appear in the next snapshot. The backup streams a tar archive through age and verifies the ciphertext by reading it back.
 
 [Desktop entry point](cmd/desktop/) · [UI](web/src/) · [Sessions](internal/auth/) · [Archive access](internal/database/) · [Story model](internal/story/) · [Reading copy](internal/reader/) · [Encrypted backup](internal/backup/) · [Media processing](internal/photo/) · [Migrations](migrations/)
+
+The [app shell](web/src/app/) hosts [feature modules](web/src/features/). [Shared controls, translation and HTTP access](web/src/shared/) use a [single Tailwind entry](web/src/styles/). The [server command](cmd/homememo/) starts the [loopback API](internal/httpapi/).
 
 ## Contributing
 

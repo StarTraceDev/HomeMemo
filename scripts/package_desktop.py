@@ -81,6 +81,7 @@ def mac_info(version):
                 CFBundleName="HomeMemo", CFBundleExecutable="HomeMemo",
                 CFBundleShortVersionString=version, CFBundleVersion=version,
                 CFBundleIconFile="HomeMemo.icns", CFBundlePackageType="APPL",
+                NSMicrophoneUsageDescription="仅在你点击录制时采集故事讲述。Record a story only when you start recording.",
                 LSMinimumSystemVersion="13.0", NSHighResolutionCapable=True)
 
 

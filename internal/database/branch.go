@@ -1,3 +1,5 @@
+// 支系授权及操作记录。Branch permissions and audit history.
+
 package database
 
 import (
@@ -109,6 +111,9 @@ func (d *DB) AssignBranch(ctx context.Context, owner, root, from, to string) err
 	err = tx.QueryRowContext(ctx, "SELECT person_id,coalesce((SELECT manager FROM branch_manager WHERE root=?),'') FROM owner_binding WHERE owner_id=?", root, owner).Scan(&actor, &old)
 	if err != nil || old != from || root == actor {
 		return audience.ErrRule
+	}
+	if from != "" && to != "" {
+		return nominate(ctx, tx, actor, root, from, to)
 	}
 	if from != "" {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM branch_manager WHERE root=?", root); err != nil {

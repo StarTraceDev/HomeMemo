@@ -1,3 +1,5 @@
+// 分组时间线与检索结果测试。Timeline groups and search results tests.
+
 package main
 
 import (

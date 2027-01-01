@@ -1,5 +1,7 @@
 //go:build production
 
+// 档案目录选择与重连测试。Folder selection and reconnection tests.
+
 package main
 
 import (

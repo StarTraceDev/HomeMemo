@@ -1,3 +1,5 @@
+// 视频原件与预览访问。Video originals and preview access.
+
 package database
 
 import (
@@ -73,6 +75,9 @@ func (d *DB) CommitVideo(ctx context.Context, owner string, s *photo.Staged) (vi
 	if err != nil {
 		return empty, err
 	}
+	if err := finishUpload(ctx, tx, owner, s); err != nil {
+		return empty, err
+	}
 	if err := tx.Commit(); err != nil {
 		return empty, err
 	}
@@ -88,7 +93,7 @@ func videoRecord(ctx context.Context, q reader, owner, id string) (video.Record,
  coalesce(j.state,''),coalesce(j.progress,0),coalesce(j.error,''),
  EXISTS(SELECT 1 FROM rendition r WHERE r.digest=a.digest AND r.kind='poster' AND r.version=?),
  EXISTS(SELECT 1 FROM rendition r WHERE r.digest=a.digest AND r.kind='preview' AND r.version=?)
- FROM asset a JOIN blob b USING(digest)
+ FROM visible_asset a JOIN blob b USING(digest)
  LEFT JOIN job j ON j.kind=? AND j.digest=a.digest AND j.version=?
  WHERE a.owner_id=? AND a.id=? AND b.format IN (`+videoFormats+`)`,
 		video.Version, video.Version, jobKindVideo, video.Version, owner, id).
@@ -102,7 +107,7 @@ func (d *DB) Videos(ctx context.Context, owner string) ([]video.Record, error) {
  coalesce(j.state,''),coalesce(j.progress,0),coalesce(j.error,''),
  EXISTS(SELECT 1 FROM rendition r WHERE r.digest=a.digest AND r.kind='poster' AND r.version=?),
  EXISTS(SELECT 1 FROM rendition r WHERE r.digest=a.digest AND r.kind='preview' AND r.version=?)
- FROM asset a JOIN blob b USING(digest)
+ FROM visible_asset a JOIN blob b USING(digest)
  LEFT JOIN job j ON j.kind=? AND j.digest=a.digest AND j.version=?
  WHERE a.owner_id=? AND b.format IN (`+videoFormats+`) ORDER BY a.rowid DESC LIMIT 20`,
 		video.Version, video.Version, jobKindVideo, video.Version, owner)
@@ -124,7 +129,7 @@ func (d *DB) Videos(ctx context.Context, owner string) ([]video.Record, error) {
 // videoDigest 按归属和媒体编号定位视频，不接受调用方给出的文件路径。
 func (d *DB) videoDigest(ctx context.Context, owner, id string) (string, error) {
 	var digest string
-	err := d.sql.QueryRowContext(ctx, `SELECT a.digest FROM asset a JOIN blob b USING(digest)
+	err := d.sql.QueryRowContext(ctx, `SELECT a.digest FROM visible_asset a JOIN blob b USING(digest)
  WHERE a.owner_id=? AND a.id=? AND b.format IN (`+videoFormats+`)`, owner, id).Scan(&digest)
 	return digest, err
 }
@@ -303,12 +308,25 @@ func (d *DB) RetryVideo(ctx context.Context, owner, id string) (video.Record, er
 	if err != nil {
 		return empty, err
 	}
-	if _, err := d.sql.ExecContext(ctx, `UPDATE job SET state='queued', progress=0, error='', lease_until=NULL, updated_at=?
+	// 在唤醒工作线程之前读取本次提交的状态。Return the committed retry state before the worker claims it.
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE job SET state='queued', progress=0, error='', lease_until=NULL, updated_at=?
  WHERE kind=? AND digest=? AND version=? AND state IN ('failed','cancelled')`, nowText(), jobKindVideo, digest, video.Version); err != nil {
 		return empty, err
 	}
+	record, err := videoRecord(ctx, tx, owner, id)
+	if err != nil {
+		return empty, err
+	}
+	if err = tx.Commit(); err != nil {
+		return empty, err
+	}
 	d.NotifyVideoJobs()
-	return videoRecord(ctx, d.sql, owner, id)
+	return record, nil
 }
 
 // CancelVideo 取消排队或运行中的任务；正在运行的转码进程会被终止，临时输出随任务清理。
@@ -320,18 +338,12 @@ func (d *DB) CancelVideo(ctx context.Context, owner, id string) (video.Record, e
 		return empty, err
 	}
 	var jobID string
-	var state string
-	err = d.sql.QueryRowContext(ctx, `SELECT id,state FROM job WHERE kind=? AND digest=? AND version=?`, jobKindVideo, digest, video.Version).Scan(&jobID, &state)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	err = d.sql.QueryRowContext(ctx, `UPDATE job SET state='cancelled',lease_until=NULL,updated_at=?
+ WHERE kind=? AND digest=? AND version=? AND state IN ('queued','running') RETURNING id`, nowText(), jobKindVideo, digest, video.Version).Scan(&jobID)
+	if err == nil {
+		d.cancelVideoContext(jobID)
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return empty, err
-	}
-	if state == "queued" || state == "running" {
-		if _, err := d.sql.ExecContext(ctx, `UPDATE job SET state='cancelled', lease_until=NULL, updated_at=? WHERE id=? AND state IN ('queued','running')`, nowText(), jobID); err != nil {
-			return empty, err
-		}
-		if state == "running" {
-			d.cancelVideoContext(jobID)
-		}
 	}
 	return videoRecord(ctx, d.sql, owner, id)
 }

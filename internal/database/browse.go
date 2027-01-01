@@ -1,3 +1,5 @@
+// 备份浏览页。Backup browsing pages.
+
 package database
 
 import (
@@ -21,7 +23,7 @@ var browseTemplate = template.Must(template.New("archive").Parse(`<!doctype html
 
 func browse(ctx context.Context, db *sql.DB, write func(string, []byte) error) error {
 	rows, err := db.QueryContext(ctx, `SELECT title,body,coalesce(json_extract(occurred,'$.original'),''),place
- FROM story JOIN story_revision ON story.id=story_revision.story_id AND story.revision=story_revision.revision ORDER BY story.rowid`)
+ FROM visible_story story JOIN story_revision ON story.id=story_revision.story_id AND story.revision=story_revision.revision ORDER BY story.rowid`)
 	if err != nil {
 		return err
 	}

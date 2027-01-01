@@ -1,3 +1,5 @@
+// 亲属关系与生效日期。Family links and effective dates.
+
 package database
 
 import (
